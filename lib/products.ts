@@ -204,3 +204,7 @@ export const VOICE_DEMO_API = "https://24uprg46f5llvpkoaysztc2asu0wofey.lambda-u
 /** Off for now. To turn back on: set true here, and restore the Lambda's concurrency
  *  (aws lambda put-function-concurrency --function-name gsf-voice-demo --reserved-concurrent-executions 2). */
 export const LIVE_DEMO_ON = false;
+
+/** Live streaming demo (/models/live): API Gateway WebSocket in ap-south-1; one Lambda per session, scales to zero.
+ *  Backend: nearfield-v11/live_demo/realtime (deploy.py). */
+export const LIVE_WS = "wss://hb6f4985gi.execute-api.ap-south-1.amazonaws.com/live";

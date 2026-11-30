@@ -1,0 +1,453 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { LIVE_WS } from "@/lib/products";
+
+/** Live, streaming demo of the voice models. Audio goes to a model over a WebSocket in 100 ms pieces
+ *  and comes back as it is made. Two spectrogram lanes share one clock: the top one shows what went in
+ *  when it was captured, the bottom one what came out when it is heard. The gap is the delay. */
+
+type ModelId = "antflash-us" | "antflash-ar" | "upscaler" | "nearfield";
+const MODELS: { id: ModelId; name: string; sub: string; sample: string; sampleLabel: string; fmax: number; tip: string }[] = [
+  { id: "antflash-us", name: "Ant Flash", sub: "Indian → American English", sample: "/live/accent.mp3", sampleLabel: "an Indian English speaker", fmax: 8000,
+    tip: "It learns the voice from the first 3 seconds of speech, then converts the accent and keeps the voice." },
+  { id: "antflash-ar", name: "Ant Flash Arabic", sub: "Indian → Arabic-accented English", sample: "/live/accent.mp3", sampleLabel: "an Indian English speaker", fmax: 8000,
+    tip: "It learns the voice from the first 3 seconds of speech, then converts the accent and keeps the voice." },
+  { id: "upscaler", name: "Audio Upscaler", sub: "Phone line → 48 kHz", sample: "/live/accent.mp3", sampleLabel: "a speaker on a phone line", fmax: 24000,
+    tip: "The input is cut to phone quality (8 kHz) first. Watch the upper band fill back in on the output." },
+  { id: "nearfield", name: "Nearfield", sub: "Keeps only the voice at the mic", sample: "/live/nearfield.mp3", sampleLabel: "a caller with someone talking behind them", fmax: 8000,
+    tip: "Background voices and noise are removed; the voice closest to the microphone stays." },
+];
+
+type Phase = "idle" | "connecting" | "waking" | "live" | "ended" | "error";
+type Hear = "out" | "in" | "off";
+
+// ---------- spectrogram ----------
+const ROWS = 128;
+function fft(re: Float32Array, im: Float32Array) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const a = (-2 * Math.PI) / len, wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const p = i + k, q = p + len / 2;
+        const tr = re[q] * cr - im[q] * ci, ti = re[q] * ci + im[q] * cr;
+        re[q] = re[p] - tr; im[q] = im[p] - ti; re[p] += tr; im[p] += ti;
+        const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+      }
+    }
+  }
+}
+
+type Col = { t: number; v: Uint8Array };
+class Spec {
+  sr: number; N: number; hop: number; fmax: number; buf: number[] = []; bufT = 0; win: Float32Array; cols: Col[] = [];
+  constructor(sr: number, fmax: number) {
+    this.sr = sr; this.fmax = fmax; this.hop = Math.round(sr / 100);
+    this.N = 1 << Math.ceil(Math.log2(sr * 0.032));
+    this.win = Float32Array.from({ length: this.N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / this.N));
+  }
+  push(x: Float32Array, t0: number) {
+    const end = this.bufT + this.buf.length / this.sr;
+    if (!this.buf.length || Math.abs(t0 - end) > 0.03) { this.buf = []; this.bufT = t0; }
+    for (let i = 0; i < x.length; i++) this.buf.push(x[i]);
+    const { N, hop, sr } = this;
+    const re = new Float32Array(N), im = new Float32Array(N);
+    let off = 0;
+    while (this.buf.length - off >= N) {
+      re.fill(0); im.fill(0);
+      for (let i = 0; i < N; i++) re[i] = this.buf[off + i] * this.win[i];
+      fft(re, im);
+      const v = new Uint8Array(ROWS);
+      for (let r = 0; r < ROWS; r++) {
+        const f0 = (this.fmax * r) / ROWS, f1 = (this.fmax * (r + 1)) / ROWS;
+        const b0 = Math.floor((f0 / sr) * N), b1 = Math.max(b0 + 1, Math.floor((f1 / sr) * N));
+        let m = 0;
+        for (let b = b0; b < b1 && b < N / 2; b++) m = Math.max(m, re[b] * re[b] + im[b] * im[b]);
+        const db = 10 * Math.log10(m / (N * N) + 1e-12);
+        v[r] = Math.max(0, Math.min(255, Math.round(((db + 95) / 75) * 255)));
+      }
+      this.cols.push({ t: this.bufT + (off + N / 2) / sr, v });
+      off += hop;
+    }
+    this.buf = this.buf.slice(off); this.bufT += off / sr;
+  }
+}
+
+const LUT = (() => {
+  // black -> deep green -> neon lime -> white
+  const stops: [number, number, number, number][] = [[0, 8, 8, 10], [0.35, 18, 60, 40], [0.7, 190, 242, 60], [1, 250, 255, 235]];
+  const out = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const x = i / 255; let k = 0;
+    while (k < stops.length - 2 && x > stops[k + 1][0]) k++;
+    const [a, b] = [stops[k], stops[k + 1]], u = (x - a[0]) / (b[0] - a[0]);
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = a[c + 1] + (b[c + 1] - a[c + 1]) * u;
+  }
+  return out;
+})();
+
+class Lane {
+  cv: HTMLCanvasElement; g: CanvasRenderingContext2D; last = -1; frac = 0; pending: Col[] = [];
+  constructor(cv: HTMLCanvasElement) { this.cv = cv; this.g = cv.getContext("2d")!; }
+  fit() {
+    const w = Math.max(200, Math.round(this.cv.clientWidth * Math.min(2, window.devicePixelRatio || 1)));
+    if (this.cv.width !== w) { this.cv.width = w; this.cv.height = ROWS; this.clear(); }
+  }
+  clear() { this.g.fillStyle = "rgb(8,8,10)"; this.g.fillRect(0, 0, this.cv.width, this.cv.height); this.last = -1; this.pending = []; }
+  draw(now: number, windowS: number, add: Col[]) {
+    const W = this.cv.width, pps = W / windowS, g = this.g;
+    this.pending.push(...add.splice(0));
+    if (this.last >= 0) {
+      const dx = (now - this.last) * pps + this.frac, n = Math.floor(dx); this.frac = dx - n;
+      if (n > 0) { g.drawImage(this.cv, -n, 0); g.fillStyle = "rgb(8,8,10)"; g.fillRect(W - n, 0, n, ROWS); }
+    }
+    this.last = now;
+    const cw = Math.max(1, Math.ceil(pps * 0.01) + 1), keep: Col[] = [];
+    for (const c of this.pending) {
+      if (c.t > now) { keep.push(c); continue; }
+      const x = Math.round(W - (now - c.t) * pps);
+      if (x + cw < 0) continue;
+      const img = g.createImageData(cw, ROWS);
+      for (let r = 0; r < ROWS; r++) {
+        const k = c.v[r] * 3, y = ROWS - 1 - r;
+        for (let i = 0; i < cw; i++) { const p = (y * cw + i) * 4; img.data[p] = LUT[k]; img.data[p + 1] = LUT[k + 1]; img.data[p + 2] = LUT[k + 2]; img.data[p + 3] = 255; }
+      }
+      g.putImageData(img, x - cw + 1, 0);
+    }
+    this.pending = keep;
+  }
+}
+
+// ---------- audio + socket session ----------
+const TAP = `class Tap extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage({t:currentTime,x:c.slice(0)});return true}}registerProcessor("gsf-tap",Tap)`;
+
+function b64(i16: Int16Array) {
+  const u = new Uint8Array(i16.buffer); let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+type Readout = { lag: number; algo: number; rtt: number; enrolled: boolean | null; secs: number };
+
+class Session {
+  ctx!: AudioContext; ws!: WebSocket; stream: MediaStream | null = null; srcNode: AudioNode | null = null;
+  inGain!: GainNode; outGain!: GainNode; worker = ""; ready: { sr: number; algo_ms: number } | null = null;
+  inSpec: Spec; outSpec: Spec | null = null; inCols: Col[] = []; outCols: Col[] = [];
+  // 16 kHz resampling of the captured audio
+  pos = 0; pend: number[] = []; pendT = 0; n = 0; caps: [number, number][] = [];
+  nextPlay = 0; lagS = NaN; rtt = NaN; pinger = 0; algo = 0; enrolled: boolean | null = null; t0 = 0; closed = false;
+  onPhase: (p: Phase, msg?: string) => void; fmax: number;
+  constructor(fmax: number, onPhase: (p: Phase, msg?: string) => void) { this.fmax = fmax; this.inSpec = new Spec(16000, fmax); this.onPhase = onPhase; }
+
+  async start(model: ModelId, source: "mic" | "sample", sampleUrl: string, hear: Hear) {
+    this.ctx = new AudioContext({ latencyHint: "interactive" });
+    await this.ctx.resume();
+    await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP], { type: "application/javascript" })));
+    const ctx = this.ctx;
+    let src: AudioNode;
+    if (source === "mic") {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
+      src = ctx.createMediaStreamSource(this.stream);
+    } else {
+      const buf = await ctx.decodeAudioData(await (await fetch(sampleUrl)).arrayBuffer());
+      const b = ctx.createBufferSource(); b.buffer = buf; b.loop = true; b.start(); src = b;
+    }
+    this.srcNode = src;
+    // anti-alias before 16 kHz; phone band for the upscaler so what you see and hear is what the model gets
+    let tail: AudioNode = src;
+    const cuts = model === "upscaler" ? [3600, 3600] : [7600];
+    for (const f of cuts) { const q = ctx.createBiquadFilter(); q.type = "lowpass"; q.frequency.value = f; q.Q.value = 0.7; tail.connect(q); tail = q; }
+    const tap = new AudioWorkletNode(ctx, "gsf-tap");
+    const mute = ctx.createGain(); mute.gain.value = 0;
+    tail.connect(tap); tap.connect(mute); mute.connect(ctx.destination);
+    this.inGain = ctx.createGain(); this.outGain = ctx.createGain();
+    tail.connect(this.inGain); this.inGain.connect(ctx.destination); this.outGain.connect(ctx.destination);
+    this.setHear(hear);
+    tap.port.onmessage = (e) => this.onFrame(e.data.x as Float32Array, e.data.t as number);
+
+    this.onPhase("connecting");
+    this.t0 = performance.now();
+    this.ws = new WebSocket(LIVE_WS);
+    this.ws.onopen = () => {
+      this.ws.send(JSON.stringify({ action: "start", model })); this.onPhase("waking");
+      const ping = () => { if (this.ws.readyState === 1) this.ws.send(JSON.stringify({ action: "ping", ts: performance.now() })); };
+      ping(); this.pinger = window.setInterval(ping, 2000);
+    };
+    this.ws.onmessage = (e) => this.onMsg(JSON.parse(e.data));
+    this.ws.onerror = () => { if (!this.closed) this.onPhase("error", "Could not reach the demo server. Check the connection and try again."); };
+    this.ws.onclose = () => { if (!this.closed && this.ready) this.onPhase("ended"); };
+  }
+
+  setHear(h: Hear) {
+    if (!this.inGain) return;
+    this.inGain.gain.value = h === "in" ? 1 : 0; this.outGain.gain.value = h === "out" ? 1 : 0;
+  }
+
+  onFrame(x: Float32Array, t: number) {
+    // linear resample from the context rate to 16 kHz; the 7.6 kHz low-pass upstream does the anti-aliasing
+    const step = this.ctx.sampleRate / 16000, out: number[] = [];
+    let p = this.pos;
+    const firstT = t + p / this.ctx.sampleRate;
+    while (p < x.length) {
+      const i = Math.floor(p), u = p - i, b = i + 1 < x.length ? x[i + 1] : x[i];
+      out.push(x[i] + (b - x[i]) * u);
+      p += step;
+    }
+    this.pos = p - x.length;
+    const y = Float32Array.from(out);
+    this.inSpec.push(y, firstT); this.inCols.push(...this.inSpec.cols.splice(0));
+    if (!this.ready || !this.worker) return;
+    if (!this.pend.length) this.pendT = firstT;
+    for (const v of y) this.pend.push(v);
+    while (this.pend.length >= 1600) {
+      const piece = this.pend.splice(0, 1600), i16 = new Int16Array(1600);
+      for (let i = 0; i < 1600; i++) i16[i] = Math.max(-32768, Math.min(32767, Math.round(piece[i] * 32767)));
+      this.caps.push([this.n, this.pendT]); if (this.caps.length > 400) this.caps.shift();
+      if (this.ws.readyState === 1) this.ws.send(JSON.stringify({ action: "audio", to: this.worker, n: this.n, pcm: b64(i16) }));
+      this.n += 1600; this.pendT += 0.1;
+    }
+  }
+
+  capTime(n16: number) {
+    const c = this.caps; if (!c.length) return NaN;
+    for (let i = c.length - 1; i >= 0; i--) if (c[i][0] <= n16) return c[i][1] + (n16 - c[i][0]) / 16000;
+    return c[0][1] + (n16 - c[0][0]) / 16000;
+  }
+
+  onMsg(m: { t: string; [k: string]: unknown }) {
+    if (m.t === "pong") { const r = (performance.now() - (m.ts as number)) / 1000; this.rtt = isFinite(this.rtt) ? Math.min(this.rtt * 0.7 + r * 0.3, r * 1.5) : r; }
+    else if (m.t === "route") this.worker = m.worker as string;
+    else if (m.t === "ready") {
+      this.ready = { sr: m.sr as number, algo_ms: m.algo_ms as number }; this.algo = (m.algo_ms as number) / 1000;
+      this.outSpec = new Spec(this.ready.sr, this.fmax);
+    } else if (m.t === "status") this.onPhase("waking", m.msg as string);
+    else if (m.t === "error") this.onPhase("error", m.msg === "busy" ? "All live demo slots are in use. Try again in a minute." : "The demo server had a problem. Try again.");
+    else if (m.t === "end") { if (!this.closed) this.onPhase("ended"); }
+    else if (m.t === "out" && this.ready) {
+      const raw = Uint8Array.from(atob(m.pcm as string), (c) => c.charCodeAt(0));
+      const i16 = new Int16Array(raw.buffer), sr = this.ready.sr, y = new Float32Array(i16.length);
+      for (let i = 0; i < y.length; i++) y[i] = i16[i] / 32768;
+      if (!y.length) return;
+      const ctx = this.ctx, now = ctx.currentTime;
+      if (this.nextPlay < now + 0.02 || this.nextPlay > now + 0.6) this.nextPlay = now + 0.04;
+      const ab = ctx.createBuffer(1, y.length, sr); ab.copyToChannel(y, 0);
+      const s = ctx.createBufferSource(); s.buffer = ab; s.connect(this.outGain); s.start(this.nextPlay);
+      const startT = this.nextPlay; this.nextPlay += y.length / sr;
+      this.outSpec!.push(y, startT); this.outCols.push(...this.outSpec!.cols.splice(0));
+      const lag = this.nextPlay - this.capTime(((m.end as number) * 16000) / sr);
+      if (isFinite(lag)) this.lagS = isFinite(this.lagS) ? this.lagS * 0.8 + lag * 0.2 : lag;
+      const st = m.stats as { enrolled?: boolean } | undefined;
+      if (st && typeof st.enrolled === "boolean") this.enrolled = st.enrolled;
+    }
+  }
+
+  stop() {
+    this.closed = true; clearInterval(this.pinger);
+    try { if (this.worker && this.ws.readyState === 1) this.ws.send(JSON.stringify({ action: "stop", to: this.worker })); } catch {}
+    try { this.ws?.close(); } catch {}
+    this.stream?.getTracks().forEach((t) => t.stop());
+    try { (this.srcNode as AudioBufferSourceNode | null)?.stop?.(); } catch {}
+    this.ctx?.close().catch(() => {});
+  }
+}
+
+// ---------- UI ----------
+function Pills<T extends string>({ value, onChange, items, disabled }: { value: T; onChange: (v: T) => void; items: { v: T; label: string }[]; disabled?: boolean }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {items.map((it) => (
+        <button
+          key={it.v}
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(it.v)}
+          className={`rounded-full border px-3.5 py-2 text-sm transition-colors disabled:opacity-50 ${
+            value === it.v ? "border-[var(--color-neon)] text-[var(--color-fg)]" : "border-[var(--color-border-bright)] text-[var(--color-muted)] hover:text-[var(--color-fg)]"
+          }`}
+        >
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function LiveStudio() {
+  const [model, setModel] = useState<ModelId>("antflash-us");
+  const [source, setSource] = useState<"mic" | "sample">("sample");
+  const [hear, setHear] = useState<Hear>("out");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [msg, setMsg] = useState("");
+  const [read, setRead] = useState<Readout>({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0 });
+  const [windowS, setWindowS] = useState(6);
+  const sess = useRef<Session | null>(null);
+  const inCv = useRef<HTMLCanvasElement>(null), outCv = useRef<HTMLCanvasElement>(null);
+  const M = MODELS.find((m) => m.id === model)!;
+  const running = phase === "connecting" || phase === "waking" || phase === "live";
+
+  useEffect(() => {
+    const f = () => setWindowS(window.innerWidth < 640 ? 4 : 6);
+    f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f);
+  }, []);
+
+  useEffect(() => {
+    const lanes = [new Lane(inCv.current!), new Lane(outCv.current!)];
+    let raf = 0, lastRead = 0;
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const s = sess.current;
+      lanes.forEach((l) => l.fit());
+      if (!s || !s.ctx || s.ctx.state === "closed") return;
+      const now = s.ctx.currentTime;
+      lanes[0].draw(now, windowS, s.inCols); lanes[1].draw(now, windowS, s.outCols);
+      const t = performance.now();
+      if (t - lastRead > 250) {
+        lastRead = t;
+        setRead({ lag: s.lagS, algo: s.algo, rtt: s.rtt, enrolled: s.enrolled, secs: Math.round((t - s.t0) / 1000) });
+        if (s.ready && s.worker) setPhase((p) => (p === "waking" || p === "connecting" ? "live" : p));
+      }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [windowS]);
+
+  useEffect(() => () => sess.current?.stop(), []);
+  useEffect(() => { sess.current?.setHear(hear); }, [hear]);
+  useEffect(() => {
+    if (phase !== "waking") return;
+    const id = setTimeout(() => { if (sess.current && !sess.current.ready) { stop(); setPhase("error"); setMsg("The model did not start in time. All demo slots may be busy. Try again in a minute."); } }, 100000);
+    return () => clearTimeout(id);
+  }, [phase]);
+
+  async function start() {
+    stop();
+    [inCv, outCv].forEach((r) => { const g = r.current?.getContext("2d"); if (g && r.current) { g.fillStyle = "rgb(8,8,10)"; g.fillRect(0, 0, r.current.width, r.current.height); } });
+    setMsg(""); setRead({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0 });
+    const s = new Session(M.fmax, (p, m) => { setPhase(p); if (m !== undefined) setMsg(m); });
+    sess.current = s;
+    try {
+      await s.start(model, source, M.sample, hear);
+    } catch (e) {
+      s.stop(); setPhase("error");
+      setMsg(source === "mic" ? "The microphone is blocked. Allow it in the browser, or play the sample instead." : `Could not start audio: ${(e as Error).message}`);
+    }
+  }
+  function stop() {
+    sess.current?.stop(); sess.current = null;
+    setPhase((p) => (p === "error" ? p : "idle"));
+  }
+
+  const lagTxt = isFinite(read.lag) ? `${read.lag.toFixed(2)} s` : "—";
+  const isAccent = model.startsWith("antflash");
+  const learning = isAccent && phase === "live" && read.enrolled === false;
+  const statusTxt =
+    phase === "connecting" ? "Connecting…" :
+    phase === "waking" ? (msg === "loading" || read.secs > 4 ? `Starting the model… ${read.secs} s (the first start takes up to 40 s)` : "Starting the model…") :
+    phase === "live" ? (learning ? "Live. Learning the voice: the first 3 seconds of speech pass through unchanged." : "Live") :
+    phase === "ended" ? "Session ended. Press Start to go again." :
+    phase === "error" ? msg : "";
+
+  return (
+    <div className="space-y-6">
+      <div className="card p-5 sm:p-7">
+        <p className="mono-label mb-3">model</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {MODELS.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              disabled={running}
+              onClick={() => setModel(m.id)}
+              className={`rounded-xl border p-3 text-left transition-colors disabled:opacity-60 ${
+                model === m.id ? "border-[var(--color-neon)] bg-[var(--color-panel)]" : "border-[var(--color-border-bright)] hover:border-[var(--color-muted)]"
+              }`}
+            >
+              <span className="block text-sm font-semibold text-[var(--color-fg)]">{m.name}</span>
+              <span className="mt-1 block text-xs leading-snug text-[var(--color-muted)]">{m.sub}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-6 grid gap-5 sm:grid-cols-2">
+          <div>
+            <p className="mono-label mb-2">input</p>
+            <Pills value={source} onChange={setSource} disabled={running}
+              items={[{ v: "sample", label: "Play a sample" }, { v: "mic", label: "Microphone" }]} />
+            <p className="mt-2 text-xs text-[var(--color-dim)]">
+              {source === "sample" ? `A recording of ${M.sampleLabel}, streamed in real time.` : "Use headphones, so the output does not feed back into the mic."}
+            </p>
+          </div>
+          <div>
+            <p className="mono-label mb-2">listen to</p>
+            <Pills value={hear} onChange={setHear}
+              items={[{ v: "out", label: "Model output" }, { v: "in", label: "Original" }, { v: "off", label: "Off" }]} />
+          </div>
+        </div>
+
+        <div className="mt-7 flex flex-wrap items-center gap-4">
+          {running ? (
+            <button type="button" onClick={stop} className="btn btn-ghost min-w-32">■ Stop</button>
+          ) : (
+            <button type="button" onClick={start} className="btn btn-primary min-w-32">▶ Start</button>
+          )}
+          <p className={`text-sm ${phase === "error" ? "text-red-400" : "text-[var(--color-muted)]"}`} aria-live="polite">{statusTxt}</p>
+        </div>
+      </div>
+
+      <div className="card p-4 sm:p-7">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="mono-label">behind the speaker</p>
+            <p className="mt-1 text-4xl font-semibold tabular-nums tracking-tight text-[var(--color-fg)] sm:text-5xl">{lagTxt}</p>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs text-[var(--color-muted)] sm:text-sm">
+            <dt>Model look-ahead</dt><dd className="text-right tabular-nums text-[var(--color-fg)]">{read.algo ? `${read.algo.toFixed(2)} s` : "—"}</dd>
+            <dt>Network, there and back</dt><dd className="text-right tabular-nums text-[var(--color-fg)]">{isFinite(read.rtt) ? `${read.rtt.toFixed(2)} s` : "—"}</dd>
+            <dt>Computing and playback</dt><dd className="text-right tabular-nums text-[var(--color-fg)]">{isFinite(read.lag) && read.algo && isFinite(read.rtt) ? `${Math.max(0, read.lag - read.algo - read.rtt).toFixed(2)} s` : "—"}</dd>
+          </dl>
+        </div>
+
+        <div className="mt-6 space-y-3">
+          <LaneView label={model === "upscaler" ? "In: phone quality (8 kHz)" : "In"} cv={inCv} fmax={M.fmax} lag={phase === "live" ? read.lag : NaN} windowS={windowS} />
+          <LaneView label="Out: as you hear it" cv={outCv} fmax={M.fmax} lag={NaN} windowS={windowS} />
+        </div>
+        <div className="mt-2 flex justify-between text-[10px] text-[var(--color-dim)] sm:text-xs">
+          <span>{windowS} s ago</span><span>now</span>
+        </div>
+        <p className="mt-5 text-sm leading-relaxed text-[var(--color-muted)]">{M.tip} Both lanes share one clock, so the gap between a word on the top and the same word on the bottom is the delay.</p>
+      </div>
+
+      <p className="text-xs leading-relaxed text-[var(--color-dim)]">
+        The models run on ordinary CPUs and start on demand, so the first start can take up to 40 seconds while the model loads. After that it starts in about a second. Audio is processed as it streams and is not stored.
+      </p>
+    </div>
+  );
+}
+
+function LaneView({ label, cv, fmax, lag, windowS }: { label: string; cv: React.RefObject<HTMLCanvasElement | null>; fmax: number; lag: number; windowS: number }) {
+  const pct = isFinite(lag) ? Math.min(100, (lag / windowS) * 100) : NaN;
+  return (
+    <div>
+      <div className="mb-1 flex justify-between text-[11px] text-[var(--color-dim)] sm:text-xs">
+        <span className="text-[var(--color-muted)]">{label}</span>
+        <span>0–{fmax / 1000} kHz</span>
+      </div>
+      <div className="relative">
+        <canvas ref={cv} className="block h-24 w-full rounded-lg border border-[var(--color-border)] sm:h-32" style={{ imageRendering: "auto" }} />
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-px bg-[var(--color-neon)] opacity-70" />
+        {isFinite(pct) && (
+          <div className="pointer-events-none absolute inset-y-0 border-l border-dashed border-white/60" style={{ right: `${pct}%` }}>
+            <span className="absolute -top-0.5 left-1 whitespace-nowrap rounded bg-black/70 px-1 text-[10px] text-white">playing now</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

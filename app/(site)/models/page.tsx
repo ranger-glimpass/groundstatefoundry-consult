@@ -16,6 +16,19 @@ export default function ModelsPage() {
     <>
       <PageHeader eyebrow="models" title="Models" subtitle="Models we trained ourselves, measured, and released. Each page has a demo you can listen to." />
       <Container className="py-16">
+        <Link
+          href="/models/live"
+          className="card-neon group mb-14 flex flex-col items-start justify-between gap-4 p-7 sm:flex-row sm:items-center sm:p-9"
+        >
+          <div>
+            <p className="mono-label">live demo</p>
+            <p className="mt-2 text-xl font-semibold text-[var(--color-fg)] sm:text-2xl">Hear the models work in real time.</p>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-[var(--color-muted)]">
+              Speak or play a sample and watch the audio go in and come out, live, with the delay measured as you listen.
+            </p>
+          </div>
+          <span className="btn btn-primary shrink-0">Open the live demo →</span>
+        </Link>
         {MODEL_GROUPS.map((g) => {
           const models = PRODUCTS.filter((p) => p.kind === "model" && p.group === g.id);
           return (
