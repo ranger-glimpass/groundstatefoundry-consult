@@ -145,7 +145,7 @@ function b64(i16: Int16Array) {
   return btoa(s);
 }
 
-type Readout = { lag: number; algo: number; rtt: number; enrolled: boolean | null; secs: number };
+type Readout = { lag: number; algo: number; rtt: number; enrolled: boolean | null; secs: number; parts: [string, number][]; tm: Record<string, number>; play: number };
 
 class Session {
   ctx!: AudioContext; ws!: WebSocket; stream: MediaStream | null = null; srcNode: AudioNode | null = null;
@@ -154,11 +154,12 @@ class Session {
   // 16 kHz resampling of the captured audio
   pos = 0; pend: number[] = []; pendT = 0; n = 0; caps: [number, number][] = [];
   inRec: Float32Array[] = []; outRec: Float32Array[] = []; source: "mic" | "sample" = "sample";
+  parts: [string, number][] = []; tm: Record<string, number> = {}; playQ = NaN;
   nextPlay = 0; lagS = NaN; rtt = NaN; pinger = 0; algo = 0; enrolled: boolean | null = null; t0 = 0; closed = false;
   onPhase: (p: Phase, msg?: string) => void; fmax: number;
   constructor(fmax: number, onPhase: (p: Phase, msg?: string) => void) { this.fmax = fmax; this.inSpec = new Spec(16000, fmax); this.onPhase = onPhase; }
 
-  async start(model: ModelId, source: "mic" | "sample", sampleUrl: string, hear: Hear, nf: boolean) {
+  async start(model: ModelId, source: "mic" | "sample", sampleUrl: string, hear: Hear, nf: boolean, up: boolean) {
     this.ctx = new AudioContext({ latencyHint: "interactive" });
     await this.ctx.resume();
     await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP], { type: "application/javascript" })));
@@ -188,7 +189,7 @@ class Session {
     this.t0 = performance.now();
     this.ws = new WebSocket(LIVE_WS);
     this.ws.onopen = () => {
-      this.ws.send(JSON.stringify({ action: "start", model, nf: nf ? 1 : 0 })); this.onPhase("waking");
+      this.ws.send(JSON.stringify({ action: "start", model, nf: nf ? 1 : 0, up: up ? 1 : 0 })); this.onPhase("waking");
       const ping = () => { if (this.ws.readyState === 1) this.ws.send(JSON.stringify({ action: "ping", ts: performance.now() })); };
       ping(); this.pinger = window.setInterval(ping, 2000);
     };
@@ -239,6 +240,7 @@ class Session {
     else if (m.t === "route") this.worker = m.worker as string;
     else if (m.t === "ready") {
       this.ready = { sr: m.sr as number, algo_ms: m.algo_ms as number }; this.algo = (m.algo_ms as number) / 1000;
+      this.parts = (m.parts as [string, number][]) || [];
       this.outSpec = new Spec(this.ready.sr, this.fmax);
     } else if (m.t === "status") this.onPhase("waking", m.msg as string);
     else if (m.t === "error") this.onPhase("error", m.msg === "busy" ? "All live demo slots are in use. Try again in a minute." : "The demo server had a problem. Try again.");
@@ -252,14 +254,17 @@ class Session {
       const ctx = this.ctx, now = ctx.currentTime;
       // keep the playback queue short: after a late burst, jump back to just ahead of now instead of staying behind
       if (this.nextPlay < now + 0.02 || this.nextPlay > now + 0.25) this.nextPlay = now + 0.04;
+      const q = this.nextPlay - now + (ctx.outputLatency || 0) + (ctx.baseLatency || 0);   // waits before this piece is heard
+      this.playQ = isFinite(this.playQ) ? this.playQ * 0.8 + q * 0.2 : q;
       const ab = ctx.createBuffer(1, y.length, sr); ab.copyToChannel(y, 0);
       const s = ctx.createBufferSource(); s.buffer = ab; s.connect(this.outGain); s.start(this.nextPlay);
       const startT = this.nextPlay; this.nextPlay += y.length / sr;
       this.outSpec!.push(y, startT); this.outCols.push(...this.outSpec!.cols.splice(0));
       const lag = this.nextPlay - this.capTime(((m.end as number) * 16000) / sr);
       if (isFinite(lag)) this.lagS = isFinite(this.lagS) ? this.lagS * 0.8 + lag * 0.2 : lag;
-      const st = m.stats as { enrolled?: boolean } | undefined;
+      const st = m.stats as { enrolled?: boolean; tm?: Record<string, number> } | undefined;
       if (st && typeof st.enrolled === "boolean") this.enrolled = st.enrolled;
+      if (st?.tm) this.tm = st.tm;
     }
   }
 
@@ -313,18 +318,21 @@ export default function LiveStudio() {
   const [model, setModel] = useState<ModelId>("antflash-us");
   const [source, setSource] = useState<"mic" | "sample">("sample");
   const [iso, setIso] = useState<"off" | "on">("off");
+  const [ups, setUps] = useState<"off" | "on">("off");
   const [hear, setHear] = useState<Hear>("live");
   const [rec, setRec] = useState<Rec | null>(null);
   const [finishing, setFinishing] = useState(false);
   const outPlayer = useRef<HTMLAudioElement>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [msg, setMsg] = useState("");
-  const [read, setRead] = useState<Readout>({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0 });
+  const [read, setRead] = useState<Readout>({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0, parts: [], tm: {}, play: NaN });
   const [windowS, setWindowS] = useState(6);
   const sess = useRef<Session | null>(null);
   const inCv = useRef<HTMLCanvasElement>(null), outCv = useRef<HTMLCanvasElement>(null);
   const M = MODELS.find((m) => m.id === model)!;
   const nfOn = iso === "on" && model !== "nearfield";
+  const upOn = ups === "on" && model.startsWith("antflash");
+  const fmax = upOn ? 24000 : M.fmax;
   const running = phase === "connecting" || phase === "waking" || phase === "live";
 
   useEffect(() => {
@@ -345,7 +353,7 @@ export default function LiveStudio() {
       const t = performance.now();
       if (t - lastRead > 250) {
         lastRead = t;
-        setRead({ lag: s.lagS, algo: s.algo, rtt: s.rtt, enrolled: s.enrolled, secs: Math.round((t - s.t0) / 1000) });
+        setRead({ lag: s.lagS, algo: s.algo, rtt: s.rtt, enrolled: s.enrolled, secs: Math.round((t - s.t0) / 1000), parts: s.parts, tm: s.tm, play: s.playQ });
         if (s.ready && s.worker) setPhase((p) => (p === "waking" || p === "connecting" ? "live" : p));
       }
     };
@@ -364,11 +372,11 @@ export default function LiveStudio() {
   async function start() {
     stop(); setRec(null);
     [inCv, outCv].forEach((r) => { const g = r.current?.getContext("2d"); if (g && r.current) { g.fillStyle = "rgb(8,8,10)"; g.fillRect(0, 0, r.current.width, r.current.height); } });
-    setMsg(""); setRead({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0 });
-    const s = new Session(M.fmax, (p, m) => { setPhase(p); if (m !== undefined) setMsg(m); });
+    setMsg(""); setRead({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0, parts: [], tm: {}, play: NaN });
+    const s = new Session(fmax, (p, m) => { setPhase(p); if (m !== undefined) setMsg(m); });
     sess.current = s;
     try {
-      await s.start(model, source, nfOn ? M.sample.replace(".mp3", "_noisy.mp3") : M.sample, hear, nfOn);
+      await s.start(model, source, nfOn ? M.sample.replace(".mp3", "_noisy.mp3") : M.sample, hear, nfOn, upOn);
     } catch (e) {
       s.stop(); setPhase("error");
       setMsg(source === "mic" ? "The microphone is blocked. Allow it in the browser, or play the sample instead." : `Could not start audio: ${(e as Error).message}`);
@@ -420,12 +428,23 @@ export default function LiveStudio() {
         </div>
 
         {model !== "nearfield" && (
-          <div className="mt-6">
-            <p className="mono-label mb-2">voice isolation · nearfield</p>
-            <Pills value={iso} onChange={setIso} disabled={running} items={[{ v: "off", label: "Off" }, { v: "on", label: "On" }]} />
-            <p className="mt-2 text-xs text-[var(--color-dim)]">
-              {iso === "on" ? "Nearfield removes background voices and noise before the model hears the audio. Adds about 0.05 s." : "The model hears the audio as it is."}
-            </p>
+          <div className="mt-6 grid gap-5 sm:grid-cols-2">
+            <div>
+              <p className="mono-label mb-2">first · voice isolation (nearfield)</p>
+              <Pills value={iso} onChange={setIso} disabled={running} items={[{ v: "off", label: "Off" }, { v: "on", label: "On" }]} />
+              <p className="mt-2 text-xs text-[var(--color-dim)]">
+                {iso === "on" ? "Nearfield removes background voices and noise before the model hears the audio." : "The model hears the audio as it is."}
+              </p>
+            </div>
+            {model.startsWith("antflash") && (
+              <div>
+                <p className="mono-label mb-2">last · upscale the output</p>
+                <Pills value={ups} onChange={setUps} disabled={running} items={[{ v: "off", label: "Off, 24 kHz" }, { v: "on", label: "On, 48 kHz" }]} />
+                <p className="mt-2 text-xs text-[var(--color-dim)]">
+                  {ups === "on" ? "The Audio Upscaler takes Ant Flash's output to full-band 48 kHz." : "Ant Flash's own 24 kHz output."}
+                </p>
+              </div>
+            )}
           </div>
         )}
 
@@ -482,22 +501,19 @@ export default function LiveStudio() {
             <p className="mono-label">behind the speaker</p>
             <p className="mt-1 text-4xl font-semibold tabular-nums tracking-tight text-[var(--color-fg)] sm:text-5xl">{lagTxt}</p>
           </div>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs text-[var(--color-muted)] sm:text-sm">
-            <dt>Model look-ahead</dt><dd className="text-right tabular-nums text-[var(--color-fg)]">{read.algo ? `${read.algo.toFixed(2)} s` : "—"}</dd>
-            <dt>Network, there and back</dt><dd className="text-right tabular-nums text-[var(--color-fg)]">{isFinite(read.rtt) ? `${read.rtt.toFixed(2)} s` : "—"}</dd>
-            <dt>Computing and playback</dt><dd className="text-right tabular-nums text-[var(--color-fg)]">{isFinite(read.lag) && read.algo && isFinite(read.rtt) ? `${Math.max(0, read.lag - read.algo - read.rtt).toFixed(2)} s` : "—"}</dd>
-          </dl>
         </div>
 
         <div className="mt-6 space-y-3">
-          <LaneView label={model === "upscaler" ? "In: phone quality (8 kHz)" : "In"} cv={inCv} fmax={M.fmax} lag={phase === "live" ? read.lag : NaN} windowS={windowS} />
-          <LaneView label="Out: as you hear it" cv={outCv} fmax={M.fmax} lag={NaN} windowS={windowS} />
+          <LaneView label={model === "upscaler" ? "In: phone quality (8 kHz)" : "In"} cv={inCv} fmax={fmax} lag={phase === "live" ? read.lag : NaN} windowS={windowS} />
+          <LaneView label="Out: as you hear it" cv={outCv} fmax={fmax} lag={NaN} windowS={windowS} />
         </div>
         <div className="mt-2 flex justify-between text-[10px] text-[var(--color-dim)] sm:text-xs">
           <span>{windowS} s ago</span><span>now</span>
         </div>
         <p className="mt-5 text-sm leading-relaxed text-[var(--color-muted)]">{M.tip} Both lanes share one clock, so the gap between a word on the top and the same word on the bottom is the delay.</p>
       </div>
+
+      <Breakdown read={read} model={model} nf={nfOn} up={upOn} />
 
       <p className="text-xs leading-relaxed text-[var(--color-dim)]">
         The models run on ordinary CPUs and start on demand, so the first start can take up to 40 seconds while the model loads. After that it starts in about a second. Audio is processed as it streams and is not stored.
@@ -523,6 +539,84 @@ function LaneView({ label, cv, fmax, lag, windowS }: { label: string; cv: React.
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Where the delay goes: fixed waits built into the models, then the time each stage spends computing on
+ *  the latest piece of audio, then the network and the browser. "Other" is whatever the parts do not explain. */
+function Breakdown({ read, model, nf, up }: { read: Readout; model: ModelId; nf: boolean; up: boolean }) {
+  const tm = read.tm, ms = (k: string) => (typeof tm[k] === "number" ? tm[k] / 1000 : NaN);
+  type Row = [string, number, string?];
+  const comp: Row[] = [];
+  if (nf) comp.push(["Nearfield isolation", ms("iso"), "per 100 ms of audio"]);
+  if (model.startsWith("antflash")) {
+    comp.push(["Ear: hears the sounds", ms("ear"), "per 200 ms block"]);
+    comp.push(["Speaker: says them in the new accent, in the same voice", ms("speaker"), "per 200 ms block"]);
+    comp.push(["Mouth: turns them into sound", ms("mouth"), "per 200 ms block"]);
+    comp.push(["Built-in clean-up", ms("post"), "per 200 ms block"]);
+    if (up) comp.push(["Audio Upscaler, to 48 kHz", ms("up"), "per 200 ms block"]);
+  } else if (model === "upscaler") {
+    comp.push(["Upscaler, 8 to 16 kHz", ms("up1"), "per 100 ms of audio"]);
+    comp.push(["Upscaler, 16 to 48 kHz", ms("up2"), "per 100 ms of audio"]);
+  } else comp.push(["Nearfield", ms("nf"), "per 100 ms of audio"]);
+
+  const fixed: Row[] = read.parts.map(([l, v]) => [l, v / 1000]);
+  const net: Row[] = [["Network, there and back", read.rtt], ["Playback in the browser", read.play]];
+  const sum = (rows: Row[]) => rows.map((r) => r[1]).filter(isFinite).reduce((a, b) => a + b, 0);
+  const known = sum(fixed) + sum(comp) + sum(net);
+  const other = isFinite(read.lag) && isFinite(read.rtt) ? Math.max(0, read.lag - known) : NaN;
+  const groups: { title: string; color: string; rows: Row[] }[] = [
+    { title: "Built into the models: waiting for audio", color: "#64748b", rows: fixed },
+    { title: "Computing on the server, stage by stage", color: "var(--color-neon)", rows: comp },
+    { title: "Getting there and back", color: "#8b7cf6", rows: net },
+    { title: "Other", color: "#3f3f46", rows: [["Hops inside AWS and timing jitter", other]] },
+  ];
+  const f = (v: number) => (isFinite(v) && v > 0 ? `${Math.round(v * 1000)} ms` : "—");
+  const barT = Math.max(isFinite(read.lag) ? read.lag : 0, groups.reduce((a, g) => a + sum(g.rows), 0)) || 1;
+
+  return (
+    <div className="card p-4 sm:p-7">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="mono-label">where the time goes</p>
+        <p className="text-sm tabular-nums text-[var(--color-muted)]">
+          total <span className="text-[var(--color-fg)]">{f(read.lag)}</span>
+        </p>
+      </div>
+      <div className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-[var(--color-border)]">
+        {groups.map((g) => {
+          const w = (sum(g.rows) / barT) * 100;
+          return w > 0 ? <div key={g.title} style={{ width: `${w}%`, background: g.color }} title={g.title} /> : null;
+        })}
+      </div>
+      <div className="mt-6 space-y-5">
+        {groups.map((g) => (
+          <div key={g.title}>
+            <div className="flex items-center justify-between gap-3">
+              <p className="flex items-center gap-2 text-sm font-semibold text-[var(--color-fg)]">
+                <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: g.color }} />
+                {g.title}
+              </p>
+              <p className="shrink-0 text-sm tabular-nums text-[var(--color-fg)]">{f(sum(g.rows))}</p>
+            </div>
+            <dl className="mt-2 space-y-1 border-l border-[var(--color-border)] pl-4">
+              {g.rows.map(([l, v, u]) => (
+                <div key={l} className="flex items-baseline justify-between gap-3 text-xs sm:text-sm">
+                  <dt className="text-[var(--color-muted)]">
+                    {l}
+                    {u && <span className="ml-1 text-[var(--color-dim)]">({u})</span>}
+                  </dt>
+                  <dd className="shrink-0 tabular-nums text-[var(--color-fg)]">{f(v)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+      <p className="mt-5 text-xs leading-relaxed text-[var(--color-dim)]">
+        Computing times are for the latest pieces of audio. Each stage runs on its own processor thread, so the next
+        piece starts while the last one finishes. The network share depends on where you are: the models run in Mumbai.
+      </p>
     </div>
   );
 }
