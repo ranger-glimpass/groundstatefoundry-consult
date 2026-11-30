@@ -19,7 +19,18 @@ const MODELS: { id: ModelId; name: string; sub: string; sample: string; sampleLa
 ];
 
 type Phase = "idle" | "connecting" | "waking" | "live" | "ended" | "error";
-type Hear = "out" | "in" | "off";
+type Hear = "live" | "after";
+type Rec = { inUrl: string; outUrl: string; secs: number; name: string };
+
+function wavUrl(parts: Float32Array[], sr: number): string {
+  const n = parts.reduce((a, p) => a + p.length, 0), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const p of parts) for (let i = 0; i < p.length; i++, o += 2) v.setInt16(o, Math.max(-32768, Math.min(32767, Math.round(p[i] * 32767))), true);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
 
 // ---------- spectrogram ----------
 const ROWS = 128;
@@ -142,6 +153,7 @@ class Session {
   inSpec: Spec; outSpec: Spec | null = null; inCols: Col[] = []; outCols: Col[] = [];
   // 16 kHz resampling of the captured audio
   pos = 0; pend: number[] = []; pendT = 0; n = 0; caps: [number, number][] = [];
+  inRec: Float32Array[] = []; outRec: Float32Array[] = []; source: "mic" | "sample" = "sample";
   nextPlay = 0; lagS = NaN; rtt = NaN; pinger = 0; algo = 0; enrolled: boolean | null = null; t0 = 0; closed = false;
   onPhase: (p: Phase, msg?: string) => void; fmax: number;
   constructor(fmax: number, onPhase: (p: Phase, msg?: string) => void) { this.fmax = fmax; this.inSpec = new Spec(16000, fmax); this.onPhase = onPhase; }
@@ -150,7 +162,7 @@ class Session {
     this.ctx = new AudioContext({ latencyHint: "interactive" });
     await this.ctx.resume();
     await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP], { type: "application/javascript" })));
-    const ctx = this.ctx;
+    const ctx = this.ctx; this.source = source;
     let src: AudioNode;
     if (source === "mic") {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
@@ -187,7 +199,8 @@ class Session {
 
   setHear(h: Hear) {
     if (!this.inGain) return;
-    this.inGain.gain.value = h === "in" ? 1 : 0; this.outGain.gain.value = h === "out" ? 1 : 0;
+    // live: hear the model as it comes back. after: stay quiet (a sample is heard as it plays), play back after Stop
+    this.outGain.gain.value = h === "live" ? 1 : 0; this.inGain.gain.value = h === "after" && this.source === "sample" ? 1 : 0;
   }
 
   onFrame(x: Float32Array, t: number) {
@@ -209,7 +222,7 @@ class Session {
     while (this.pend.length >= 1600) {
       const piece = this.pend.splice(0, 1600), i16 = new Int16Array(1600);
       for (let i = 0; i < 1600; i++) i16[i] = Math.max(-32768, Math.min(32767, Math.round(piece[i] * 32767)));
-      this.caps.push([this.n, this.pendT]); if (this.caps.length > 400) this.caps.shift();
+      this.inRec.push(Float32Array.from(piece)); this.caps.push([this.n, this.pendT]); if (this.caps.length > 400) this.caps.shift();
       if (this.ws.readyState === 1) this.ws.send(JSON.stringify({ action: "audio", to: this.worker, n: this.n, pcm: b64(i16) }));
       this.n += 1600; this.pendT += 0.1;
     }
@@ -235,6 +248,7 @@ class Session {
       const i16 = new Int16Array(raw.buffer), sr = this.ready.sr, y = new Float32Array(i16.length);
       for (let i = 0; i < y.length; i++) y[i] = i16[i] / 32768;
       if (!y.length) return;
+      this.outRec.push(y);
       const ctx = this.ctx, now = ctx.currentTime;
       if (this.nextPlay < now + 0.02 || this.nextPlay > now + 0.6) this.nextPlay = now + 0.04;
       const ab = ctx.createBuffer(1, y.length, sr); ab.copyToChannel(y, 0);
@@ -246,6 +260,21 @@ class Session {
       const st = m.stats as { enrolled?: boolean } | undefined;
       if (st && typeof st.enrolled === "boolean") this.enrolled = st.enrolled;
     }
+  }
+
+  /** Stop the input, push the model's last half second out with a little silence, wait for it, then close. */
+  async finish(): Promise<Rec | null> {
+    if (!this.ready || !this.worker || this.ws.readyState !== 1) { this.stop(); return null; }
+    this.closed = true;
+    this.stream?.getTracks().forEach((t) => t.stop());
+    try { (this.srcNode as AudioBufferSourceNode | null)?.stop?.(); } catch {}
+    const z = b64(new Int16Array(1600));
+    for (let i = 0; i < 10; i++) { this.ws.send(JSON.stringify({ action: "audio", to: this.worker, n: this.n, pcm: z })); this.n += 1600; }
+    const want = this.n * (this.ready.sr / 16000), t = performance.now();
+    while (performance.now() - t < 4000 && this.outRec.reduce((a, p) => a + p.length, 0) < want - this.ready.sr * 0.05) await new Promise((r) => setTimeout(r, 100));
+    this.stop();
+    if (!this.inRec.length || !this.outRec.length) return null;
+    return { inUrl: wavUrl(this.inRec, 16000), outUrl: wavUrl(this.outRec, this.ready.sr), secs: Math.round(this.inRec.length / 10), name: "" };
   }
 
   stop() {
@@ -282,7 +311,10 @@ function Pills<T extends string>({ value, onChange, items, disabled }: { value: 
 export default function LiveStudio() {
   const [model, setModel] = useState<ModelId>("antflash-us");
   const [source, setSource] = useState<"mic" | "sample">("sample");
-  const [hear, setHear] = useState<Hear>("out");
+  const [hear, setHear] = useState<Hear>("live");
+  const [rec, setRec] = useState<Rec | null>(null);
+  const [finishing, setFinishing] = useState(false);
+  const outPlayer = useRef<HTMLAudioElement>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [msg, setMsg] = useState("");
   const [read, setRead] = useState<Readout>({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0 });
@@ -327,7 +359,7 @@ export default function LiveStudio() {
   }, [phase]);
 
   async function start() {
-    stop();
+    stop(); setRec(null);
     [inCv, outCv].forEach((r) => { const g = r.current?.getContext("2d"); if (g && r.current) { g.fillStyle = "rgb(8,8,10)"; g.fillRect(0, 0, r.current.width, r.current.height); } });
     setMsg(""); setRead({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0 });
     const s = new Session(M.fmax, (p, m) => { setPhase(p); if (m !== undefined) setMsg(m); });
@@ -343,6 +375,14 @@ export default function LiveStudio() {
     sess.current?.stop(); sess.current = null;
     setPhase((p) => (p === "error" ? p : "idle"));
   }
+  async function stopAndKeep() {
+    const s = sess.current; if (!s) return;
+    setFinishing(true);
+    const r = await s.finish();
+    if (sess.current === s) sess.current = null;
+    setFinishing(false); setPhase("idle"); setRec(r && { ...r, name: M.name });
+    if (r && hear === "after") setTimeout(() => outPlayer.current?.play().catch(() => {}), 50);
+  }
 
   const lagTxt = isFinite(read.lag) ? `${read.lag.toFixed(2)} s` : "—";
   const isAccent = model.startsWith("antflash");
@@ -350,7 +390,8 @@ export default function LiveStudio() {
   const statusTxt =
     phase === "connecting" ? "Connecting…" :
     phase === "waking" ? (msg === "loading" || read.secs > 4 ? `Starting the model… ${read.secs} s (the first start takes up to 40 s)` : "Starting the model…") :
-    phase === "live" ? (learning ? "Live. Learning the voice: the first 3 seconds of speech pass through unchanged." : "Live") :
+    finishing ? "Collecting the last of the output…" :
+    phase === "live" ? (learning ? "Live. Learning the voice: the first 3 seconds of speech pass through unchanged." : hear === "after" ? "Recording. Press Stop to hear the result." : "Live") :
     phase === "ended" ? "Session ended. Press Start to go again." :
     phase === "error" ? msg : "";
 
@@ -385,21 +426,40 @@ export default function LiveStudio() {
             </p>
           </div>
           <div>
-            <p className="mono-label mb-2">listen to</p>
-            <Pills value={hear} onChange={setHear}
-              items={[{ v: "out", label: "Model output" }, { v: "in", label: "Original" }, { v: "off", label: "Off" }]} />
+            <p className="mono-label mb-2">hear the output</p>
+            <Pills value={hear} onChange={setHear} disabled={running}
+              items={[{ v: "live", label: "Live" }, { v: "after", label: "After I stop" }]} />
+            <p className="mt-2 text-xs text-[var(--color-dim)]">
+              {hear === "live" ? "The model's output plays as it comes back." : "Nothing plays while you speak. Press Stop to play back the result."}
+            </p>
           </div>
         </div>
 
         <div className="mt-7 flex flex-wrap items-center gap-4">
           {running ? (
-            <button type="button" onClick={stop} className="btn btn-ghost min-w-32">■ Stop</button>
+            <button type="button" onClick={stopAndKeep} disabled={finishing} className="btn btn-ghost min-w-32">■ Stop</button>
           ) : (
             <button type="button" onClick={start} className="btn btn-primary min-w-32">▶ Start</button>
           )}
           <p className={`text-sm ${phase === "error" ? "text-red-400" : "text-[var(--color-muted)]"}`} aria-live="polite">{statusTxt}</p>
         </div>
       </div>
+
+      {rec && !running && (
+        <div className="card p-5 sm:p-7">
+          <p className="mono-label">your last run · {rec.secs} s</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-sm font-semibold text-[var(--color-fg)]">{rec.name} output</p>
+              <audio ref={outPlayer} controls src={rec.outUrl} className="mt-2 w-full" />
+            </div>
+            <div>
+              <p className="text-sm text-[var(--color-muted)]">Original</p>
+              <audio controls src={rec.inUrl} className="mt-2 w-full" />
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="card p-4 sm:p-7">
         <div className="flex flex-wrap items-end justify-between gap-4">
