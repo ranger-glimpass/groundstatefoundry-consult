@@ -548,27 +548,29 @@ function LaneView({ label, cv, fmax, lag, windowS }: { label: string; cv: React.
 function Breakdown({ read, model, nf, up }: { read: Readout; model: ModelId; nf: boolean; up: boolean }) {
   const tm = read.tm, ms = (k: string) => (typeof tm[k] === "number" ? tm[k] / 1000 : NaN);
   type Row = [string, number, string?];
+  const add = (...k: string[]) => k.map(ms).reduce((x, y) => x + y, 0);
   const comp: Row[] = [];
-  if (nf) comp.push(["Nearfield isolation", ms("iso"), "per 100 ms of audio"]);
+  if (nf) comp.push(["Nearfield", ms("iso")]);
   if (model.startsWith("antflash")) {
-    comp.push(["Ear: hears the sounds", ms("ear"), "per 200 ms block"]);
-    comp.push(["Speaker: says them in the new accent, in the same voice", ms("speaker"), "per 200 ms block"]);
-    comp.push(["Mouth: turns them into sound", ms("mouth"), "per 200 ms block"]);
-    comp.push(["Built-in clean-up", ms("post"), "per 200 ms block"]);
-    if (up) comp.push(["Audio Upscaler, to 48 kHz", ms("up"), "per 200 ms block"]);
-  } else if (model === "upscaler") {
-    comp.push(["Upscaler, 8 to 16 kHz", ms("up1"), "per 100 ms of audio"]);
-    comp.push(["Upscaler, 16 to 48 kHz", ms("up2"), "per 100 ms of audio"]);
-  } else comp.push(["Nearfield", ms("nf"), "per 100 ms of audio"]);
+    comp.push(["Ant Flash", add("ear", "speaker", "mouth", "post")]);
+    if (up) comp.push(["Audio Upscaler", ms("up")]);
+  } else if (model === "upscaler") comp.push(["Audio Upscaler", add("up1", "up2")]);
+  else comp.push(["Nearfield", ms("nf")]);
 
-  const fixed: Row[] = read.parts.map(([l, v]) => [l, v / 1000]);
+  // fixed waits, one line per model
+  const fixed: Row[] = [];
+  for (const [l, v] of read.parts) {
+    const name = /nearfield/i.test(l) ? "Nearfield" : /upscaler/i.test(l) ? "Audio Upscaler" : "Ant Flash";
+    const r = fixed.find((x) => x[0] === name);
+    if (r) r[1] += v / 1000; else fixed.push([name, v / 1000]);
+  }
   const net: Row[] = [["Network, there and back", read.rtt], ["Playback in the browser", read.play]];
   const sum = (rows: Row[]) => rows.map((r) => r[1]).filter(isFinite).reduce((a, b) => a + b, 0);
   const known = sum(fixed) + sum(comp) + sum(net);
   const other = isFinite(read.lag) && isFinite(read.rtt) ? Math.max(0, read.lag - known) : NaN;
   const groups: { title: string; color: string; rows: Row[] }[] = [
-    { title: "Built into the models: waiting for audio", color: "#64748b", rows: fixed },
-    { title: "Computing on the server, stage by stage", color: "var(--color-neon)", rows: comp },
+    { title: "Look-ahead built into the models", color: "#64748b", rows: fixed },
+    { title: "Computing on the server", color: "var(--color-neon)", rows: comp },
     { title: "Getting there and back", color: "#8b7cf6", rows: net },
     { title: "Other", color: "#3f3f46", rows: [["Hops inside AWS and timing jitter", other]] },
   ];
@@ -614,8 +616,8 @@ function Breakdown({ read, model, nf, up }: { read: Readout; model: ModelId; nf:
         ))}
       </div>
       <p className="mt-5 text-xs leading-relaxed text-[var(--color-dim)]">
-        Computing times are for the latest pieces of audio. Each stage runs on its own processor thread, so the next
-        piece starts while the last one finishes. The network share depends on where you are: the models run in Mumbai.
+        Computing times are per piece of audio: 200 ms for Ant Flash and its upscaler, 100 ms for the others. Each model
+        runs on its own processor thread, so the next piece starts while the last one finishes. The network share depends on where you are: the models run in Mumbai.
       </p>
     </div>
   );
