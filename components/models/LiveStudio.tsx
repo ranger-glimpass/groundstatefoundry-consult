@@ -158,7 +158,7 @@ class Session {
   onPhase: (p: Phase, msg?: string) => void; fmax: number;
   constructor(fmax: number, onPhase: (p: Phase, msg?: string) => void) { this.fmax = fmax; this.inSpec = new Spec(16000, fmax); this.onPhase = onPhase; }
 
-  async start(model: ModelId, source: "mic" | "sample", sampleUrl: string, hear: Hear) {
+  async start(model: ModelId, source: "mic" | "sample", sampleUrl: string, hear: Hear, nf: boolean) {
     this.ctx = new AudioContext({ latencyHint: "interactive" });
     await this.ctx.resume();
     await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP], { type: "application/javascript" })));
@@ -188,7 +188,7 @@ class Session {
     this.t0 = performance.now();
     this.ws = new WebSocket(LIVE_WS);
     this.ws.onopen = () => {
-      this.ws.send(JSON.stringify({ action: "start", model })); this.onPhase("waking");
+      this.ws.send(JSON.stringify({ action: "start", model, nf: nf ? 1 : 0 })); this.onPhase("waking");
       const ping = () => { if (this.ws.readyState === 1) this.ws.send(JSON.stringify({ action: "ping", ts: performance.now() })); };
       ping(); this.pinger = window.setInterval(ping, 2000);
     };
@@ -250,7 +250,8 @@ class Session {
       if (!y.length) return;
       this.outRec.push(y);
       const ctx = this.ctx, now = ctx.currentTime;
-      if (this.nextPlay < now + 0.02 || this.nextPlay > now + 0.6) this.nextPlay = now + 0.04;
+      // keep the playback queue short: after a late burst, jump back to just ahead of now instead of staying behind
+      if (this.nextPlay < now + 0.02 || this.nextPlay > now + 0.25) this.nextPlay = now + 0.04;
       const ab = ctx.createBuffer(1, y.length, sr); ab.copyToChannel(y, 0);
       const s = ctx.createBufferSource(); s.buffer = ab; s.connect(this.outGain); s.start(this.nextPlay);
       const startT = this.nextPlay; this.nextPlay += y.length / sr;
@@ -311,6 +312,7 @@ function Pills<T extends string>({ value, onChange, items, disabled }: { value: 
 export default function LiveStudio() {
   const [model, setModel] = useState<ModelId>("antflash-us");
   const [source, setSource] = useState<"mic" | "sample">("sample");
+  const [iso, setIso] = useState<"off" | "on">("off");
   const [hear, setHear] = useState<Hear>("live");
   const [rec, setRec] = useState<Rec | null>(null);
   const [finishing, setFinishing] = useState(false);
@@ -322,6 +324,7 @@ export default function LiveStudio() {
   const sess = useRef<Session | null>(null);
   const inCv = useRef<HTMLCanvasElement>(null), outCv = useRef<HTMLCanvasElement>(null);
   const M = MODELS.find((m) => m.id === model)!;
+  const nfOn = iso === "on" && model !== "nearfield";
   const running = phase === "connecting" || phase === "waking" || phase === "live";
 
   useEffect(() => {
@@ -365,7 +368,7 @@ export default function LiveStudio() {
     const s = new Session(M.fmax, (p, m) => { setPhase(p); if (m !== undefined) setMsg(m); });
     sess.current = s;
     try {
-      await s.start(model, source, M.sample, hear);
+      await s.start(model, source, nfOn ? M.sample.replace(".mp3", "_noisy.mp3") : M.sample, hear, nfOn);
     } catch (e) {
       s.stop(); setPhase("error");
       setMsg(source === "mic" ? "The microphone is blocked. Allow it in the browser, or play the sample instead." : `Could not start audio: ${(e as Error).message}`);
@@ -416,13 +419,25 @@ export default function LiveStudio() {
           ))}
         </div>
 
+        {model !== "nearfield" && (
+          <div className="mt-6">
+            <p className="mono-label mb-2">voice isolation · nearfield</p>
+            <Pills value={iso} onChange={setIso} disabled={running} items={[{ v: "off", label: "Off" }, { v: "on", label: "On" }]} />
+            <p className="mt-2 text-xs text-[var(--color-dim)]">
+              {iso === "on" ? "Nearfield removes background voices and noise before the model hears the audio. Adds about 0.05 s." : "The model hears the audio as it is."}
+            </p>
+          </div>
+        )}
+
         <div className="mt-6 grid gap-5 sm:grid-cols-2">
           <div>
             <p className="mono-label mb-2">input</p>
             <Pills value={source} onChange={setSource} disabled={running}
               items={[{ v: "sample", label: "Play a sample" }, { v: "mic", label: "Microphone" }]} />
             <p className="mt-2 text-xs text-[var(--color-dim)]">
-              {source === "sample" ? `A recording of ${M.sampleLabel}, streamed in real time.` : "Use headphones, so the output does not feed back into the mic."}
+              {source === "sample"
+                ? `A recording of ${M.sampleLabel}${nfOn ? ", with someone talking in the background" : ""}, streamed in real time.`
+                : "Use headphones, so the output does not feed back into the mic."}
             </p>
           </div>
           <div>
