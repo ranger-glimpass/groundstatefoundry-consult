@@ -96,7 +96,7 @@ export const PRODUCTS: Product[] = [
     kind: "model",
     group: "audio-essentials",
     name: "Ant Flash",
-    status: "3.2 · Arabic 1.0 · available to license",
+    status: "3.2 · Arabic 1.0.1 · available to license",
     page: true,
     line: "Changes an Indian English accent to American or Arabic-accented English, live, in the talker's own voice.",
     summary:
