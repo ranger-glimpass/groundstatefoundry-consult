@@ -104,5 +104,6 @@ deployment or other models: hello@groundstatefoundry.com.
 
 ## Privacy
 
-Audio is processed in memory and not stored. We keep, per stream, the model, options, seconds and cost (for
-billing) and the account's email.
+Audio is processed in memory and never stored. We keep the account's email, and a usage log: per stream the model,
+options, seconds and cost, and per request the time, endpoint, IP address and client name (for billing, abuse
+limits and product analytics), for up to 400 days. Write to hello@groundstatefoundry.com to have an account deleted.
