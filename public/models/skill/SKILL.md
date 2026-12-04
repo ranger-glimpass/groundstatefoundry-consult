@@ -52,7 +52,7 @@ curl -s -X POST https://api.groundstatefoundry.com/v1/keys/rotate -H "Authorizat
 ## 3. Stream audio
 
 ```bash
-curl -sO https://groundstatefoundry.com/models/skill/gsf_stream.py
+curl -sO https://groundstatefoundry.com/models/skill/gsf_stream.py      # or use scripts/gsf_stream.py next to this file, if installed as a skill
 pip install websockets numpy            # scipy optional (better resampling); sounddevice for --mic
 export GSF_API_KEY=gsf_...
 python gsf_stream.py --model antflash-us input.wav output.wav           # file, sent at real-time pace
