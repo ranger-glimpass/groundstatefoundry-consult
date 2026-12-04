@@ -134,7 +134,7 @@ export default function Home() {
           </h3>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--color-muted)]">
             Claude Code, Codex, Cursor or any agent that can run commands signs you up with your email, gets an API key
-            with $100 of credit for 90 days, and streams your audio live. Pay per minute after that, no subscription.
+            with $20 of credit for 90 days, and streams your audio live. Pay per minute after that, no subscription.
           </p>
           <div className="mt-6 max-w-3xl">
             <CopyLine text={AGENT_PROMPT} />

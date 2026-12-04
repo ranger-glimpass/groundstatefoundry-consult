@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: "Model API skill",
   alternates: { canonical: "/models/skill" },
   description:
-    "Use Ground State Foundry's real-time voice models from your AI agent or terminal: sign up by email, get an API key with $100 of credit, and stream audio to Ant Flash, the Audio Upscaler or Nearfield.",
+    "Use Ground State Foundry's real-time voice models from your AI agent or terminal: sign up by email, get an API key with $20 of credit, and stream audio to Ant Flash, the Audio Upscaler or Nearfield.",
 };
 
 export default function SkillPage() {
@@ -25,7 +25,7 @@ export default function SkillPage() {
         Give this page to your AI agent.
       </h1>
       <p className="mt-4 max-w-2xl leading-relaxed text-[var(--color-muted)]">
-        Everything here works from a terminal: sign up with your email, get a key with $100 of credit for 90 days,
+        Everything here works from a terminal: sign up with your email, get a key with $20 of credit for 90 days,
         and stream audio to our models live. Paste this to Claude Code, Codex, Cursor or any agent that can run commands:
       </p>
       <div className="mt-6 max-w-3xl">

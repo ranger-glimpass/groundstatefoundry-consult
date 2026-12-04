@@ -37,7 +37,7 @@ export default function ModelsPage() {
             <p className="mono-label">api</p>
             <p className="mt-2 text-xl font-semibold text-[var(--color-fg)] sm:text-2xl">Use them from your code or your AI agent.</p>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-[var(--color-muted)]">
-              Sign up from the terminal and get $100 of credit for 90 days. Stream to any model live.
+              Sign up from the terminal and get $20 of credit for 90 days. Stream to any model live.
             </p>
           </div>
           <span className="btn btn-ghost shrink-0">Get an API key →</span>

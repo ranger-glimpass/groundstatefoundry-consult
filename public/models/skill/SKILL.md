@@ -6,7 +6,7 @@ description: Use Ground State Foundry's real-time voice models over a live strea
 # Ground State Foundry voice models
 
 Real-time speech models, used over a live stream: audio goes in in 100 ms pieces and the model's output comes
-back as it is made. Every new account gets **$100 of credit, valid for 90 days**. No dashboard: everything below
+back as it is made. Every new account gets **$20 of credit, valid for 90 days**. No dashboard: everything below
 is curl and one Python script.
 
 - API: `https://api.groundstatefoundry.com`
