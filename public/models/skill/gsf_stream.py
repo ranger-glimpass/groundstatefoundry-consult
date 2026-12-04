@@ -47,18 +47,23 @@ async def one_stream(key, model, nf, up, source, sink, budget_s):
         ws = await websockets.connect(STREAM_URL, additional_headers={"Authorization": f"Bearer {key}"}, max_size=None)
     except websockets.InvalidStatus as e:
         code = e.response.status_code; sys.exit(f"could not connect: {code} {CODES.get(code, '')}")
-    sr = None; worker = None; ready = asyncio.Event(); ended = asyncio.Event(); sent = 0; lag = []; t0 = None; why = ""
+    sr = None; algo = 0.0; worker = None; ready = asyncio.Event(); ended = asyncio.Event(); sent = 0; lag = []; t0 = None; why = ""
 
     async def recv():
-        nonlocal sr, worker, why
+        nonlocal sr, algo, worker, why
         async for raw in ws:
             m = json.loads(raw); t = m.get("t")
-            if t == "route": worker = m["worker"]
-            elif t == "ready": sr = m["sr"]; ready.set(); print(f"ready: {model} -> {sr} Hz, model look-ahead {m['algo_ms']} ms" + (" (cold start)" if m.get("cold") else ""), file=sys.stderr)
+            if t == "route":
+                worker = m["worker"]
+                if sr: ready.set()
+            elif t == "ready":
+                sr = m["sr"]; algo = m.get("algo_ms", 0) / 1000
+                if worker: ready.set()
+                print(f"ready: {model} -> {sr} Hz, model look-ahead {m['algo_ms']} ms" + (" (cold start)" if m.get("cold") else ""), file=sys.stderr)
             elif t == "status": print("server:", m.get("msg"), file=sys.stderr)
             elif t == "out":
                 y = np.frombuffer(base64.b64decode(m["pcm"]), "<i2").astype(np.float32) / 32768; sink.append(y)
-                if t0: lag.append(time.time() - t0 - m["end"] / sr)       # how far the output runs behind the input
+                if t0: lag.append(time.time() - t0 - m["end"] / sr + algo)   # output sample k is input time k/sr - look-ahead
             elif t == "error":
                 why = m.get("code", "error"); print("error:", m.get("code"), m.get("msg"), file=sys.stderr); ready.set(); ended.set(); return
             elif t == "end": why = why or m.get("reason", ""); ended.set(); return

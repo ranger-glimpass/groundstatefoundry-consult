@@ -69,7 +69,7 @@ WebSocket `wss://hb6f4985gi.execute-api.ap-south-1.amazonaws.com/live` with head
 
 1. send `{"action":"start","model":"antflash-us","nf":0,"up":0}`
 2. receive `{"t":"status",...}` (a cold start takes a few seconds), then `{"t":"route","worker":"<id>"}` and
-   `{"t":"ready","sr":<output rate>,"algo_ms":<model look-ahead>}`
+   `{"t":"ready","sr":<output rate>,"algo_ms":<model look-ahead>}`, in either order: wait for both
 3. send audio, about every 100 ms, in real time: `{"action":"audio","to":"<worker id>","n":<samples sent before this piece>,"pcm":"<base64 int16 little-endian, 16 kHz mono>"}`
 4. receive `{"t":"out","pcm":"<base64 int16 at sr>","end":<output samples so far>}` as the model makes it
 5. to finish: send about 1 s of silence (so the last words come out), then `{"action":"stop","to":"<worker id>"}`;
