@@ -5,7 +5,8 @@ import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Container } from "@/components/ui";
-import CopyLine from "./CopyLine";
+import CopyLine from "@/components/models/CopyLine";
+import { AGENT_PROMPT } from "@/lib/products";
 
 export const metadata: Metadata = {
   title: "Model API skill",
@@ -17,7 +18,6 @@ export const metadata: Metadata = {
 export default function SkillPage() {
   const raw = fs.readFileSync(path.join(process.cwd(), "public", "models", "skill", "SKILL.md"), "utf8");
   const body = raw.replace(/^---[\s\S]*?---\s*/, "").replace(/^# .*\n+/, "");
-  const prompt = "Read https://groundstatefoundry.com/models/skill.md and set me up with Ground State Foundry's voice models.";
   return (
     <Container className="py-8 sm:py-14">
       <p className="mono-label">models · api</p>
@@ -29,7 +29,7 @@ export default function SkillPage() {
         and stream audio to our models live. Paste this to Claude Code, Codex, Cursor or any agent that can run commands:
       </p>
       <div className="mt-6 max-w-3xl">
-        <CopyLine text={prompt} />
+        <CopyLine text={AGENT_PROMPT} />
       </div>
       <p className="mt-3 text-sm text-[var(--color-dim)]">
         The same instructions as a file: <a className="link-u" href="/models/skill.md">/models/skill.md</a> · client script:{" "}

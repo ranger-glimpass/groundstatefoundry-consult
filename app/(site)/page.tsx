@@ -5,7 +5,8 @@ import GroundStateMark from "@/components/GroundStateMark";
 import MatmulChart from "@/components/MatmulChart";
 import KrispRanking from "@/components/nearfield/KrispRanking";
 import { SITE } from "@/lib/site";
-import { PRODUCTS, PLAYGROUND, NEARFIELD_REPO, itemHref } from "@/lib/products";
+import { PRODUCTS, PLAYGROUND, NEARFIELD_REPO, AGENT_PROMPT, API_PRICES, itemHref } from "@/lib/products";
+import CopyLine from "@/components/models/CopyLine";
 import { getAllResearch, categoryTitle, RESEARCH_CATEGORIES } from "@/lib/research";
 
 const DARWEEL_REPORT_URL = "https://www.onevoid.org/post/conditional-winograd-by-edbbc5b2";
@@ -124,6 +125,31 @@ export default function Home() {
               <p className="mt-6 text-sm text-[var(--color-fg)] underline-offset-4 group-hover:underline">Listen to the demo →</p>
             </Link>
           ))}
+        </div>
+
+        <div className="card mt-5 p-7 sm:p-9">
+          <p className="mono-label">api · for your ai agent</p>
+          <h3 className="mt-3 text-balance text-2xl font-semibold tracking-tight text-[var(--color-fg)]">
+            Paste this into your AI agent and stream to our models in minutes.
+          </h3>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--color-muted)]">
+            Claude Code, Codex, Cursor or any agent that can run commands signs you up with your email, gets an API key
+            with $100 of credit for 90 days, and streams your audio live. Pay per minute after that, no subscription.
+          </p>
+          <div className="mt-6 max-w-3xl">
+            <CopyLine text={AGENT_PROMPT} />
+          </div>
+          <dl className="mt-6 grid max-w-3xl gap-x-8 gap-y-2 text-sm sm:grid-cols-3">
+            {API_PRICES.map((x) => (
+              <div key={x.name} className="flex items-baseline justify-between gap-3 sm:block">
+                <dt className="text-[var(--color-muted)]">{x.name}</dt>
+                <dd className="shrink-0 whitespace-nowrap tabular-nums text-[var(--color-fg)] sm:mt-1">{x.price} <span className="text-[var(--color-dim)]">/ min</span></dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-6 text-sm">
+            <Link href="/models/skill" className="link-u">Read the instructions yourself →</Link>
+          </p>
         </div>
       </Container>
 

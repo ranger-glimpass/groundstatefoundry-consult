@@ -208,3 +208,14 @@ export const LIVE_DEMO_ON = false;
 /** Live streaming demo (/models/live): API Gateway WebSocket in ap-south-1; one Lambda per session, scales to zero.
  *  Backend: nearfield-v11/live_demo/realtime (deploy.py). */
 export const LIVE_WS = "wss://hb6f4985gi.execute-api.ap-south-1.amazonaws.com/live";
+
+/** The line people paste into their AI agent to start using the model API (see /models/skill). */
+export const AGENT_PROMPT =
+  "Read https://groundstatefoundry.com/models/skill.md and set me up with Ground State Foundry's voice models.";
+
+/** Published API prices, USD per minute of audio streamed (source of truth: gsf-api gsfcore/models.json). */
+export const API_PRICES: { name: string; price: string }[] = [
+  { name: "Ant Flash (American or Arabic accent)", price: "$0.009" },
+  { name: "Audio Upscaler", price: "$0.004" },
+  { name: "Nearfield", price: "$0.003" },
+];

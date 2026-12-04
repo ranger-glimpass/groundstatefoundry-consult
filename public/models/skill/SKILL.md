@@ -17,13 +17,13 @@ is curl and one Python script.
 
 | id | what it does | output | price per minute streamed |
 |---|---|---|---|
-| `antflash-us` | Indian English → American English accent, same voice | 24 kHz | $0.03 |
-| `antflash-ar` | Indian English → Arabic-accented English, same voice | 24 kHz | $0.03 |
-| `upscaler` | phone-band speech → full-band 48 kHz | 48 kHz | $0.006 |
+| `antflash-us` | Indian English → American English accent, same voice | 24 kHz | $0.009 |
+| `antflash-ar` | Indian English → Arabic-accented English, same voice | 24 kHz | $0.009 |
+| `upscaler` | phone-band speech → full-band 48 kHz | 48 kHz | $0.004 |
 | `nearfield` | keeps only the voice nearest the microphone; removes other voices and noise | 16 kHz | $0.003 |
 
-Options: `nf` = Nearfield voice isolation before the model (+$0.003/min; Ant Flash and Upscaler), `up` = upscale
-Ant Flash's output to 48 kHz (+$0.006/min). Current prices: `curl https://nrmtn5577c.execute-api.ap-south-1.amazonaws.com/v1/models`.
+Options: `nf` = Nearfield voice isolation before the model (+$0.002/min; Ant Flash and Upscaler), `up` = upscale
+Ant Flash's output to 48 kHz (+$0.002/min). Current prices: `curl https://nrmtn5577c.execute-api.ap-south-1.amazonaws.com/v1/models`.
 
 Ant Flash learns the speaker's voice from the first 3 seconds of speech, then converts the accent and keeps the
 voice. It runs about 0.5 s behind the speaker plus the network; Nearfield and the Upscaler about 0.05 s plus
