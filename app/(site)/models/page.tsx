@@ -29,6 +29,19 @@ export default function ModelsPage() {
           </div>
           <span className="btn btn-primary shrink-0">Open the live demo →</span>
         </Link>
+        <Link
+          href="/models/skill"
+          className="card group -mt-8 mb-14 flex flex-col items-start justify-between gap-4 p-7 sm:flex-row sm:items-center sm:p-9"
+        >
+          <div>
+            <p className="mono-label">api</p>
+            <p className="mt-2 text-xl font-semibold text-[var(--color-fg)] sm:text-2xl">Use them from your code or your AI agent.</p>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-[var(--color-muted)]">
+              Sign up from the terminal and get $100 of credit for 90 days. Stream to any model live.
+            </p>
+          </div>
+          <span className="btn btn-ghost shrink-0">Get an API key →</span>
+        </Link>
         {MODEL_GROUPS.map((g) => {
           const models = PRODUCTS.filter((p) => p.kind === "model" && p.group === g.id);
           return (
