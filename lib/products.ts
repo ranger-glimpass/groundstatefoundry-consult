@@ -207,7 +207,7 @@ export const LIVE_DEMO_ON = false;
 
 /** Live streaming demo (/models/live): API Gateway WebSocket in ap-south-1; one Lambda per session, scales to zero.
  *  Backend: nearfield-v11/live_demo/realtime (deploy.py). */
-export const LIVE_WS = "wss://hb6f4985gi.execute-api.ap-south-1.amazonaws.com/live";
+export const LIVE_WS = "wss://stream.groundstatefoundry.com";
 
 /** The line people paste into their AI agent to start using the model API (see /models/skill). */
 export const AGENT_PROMPT =
