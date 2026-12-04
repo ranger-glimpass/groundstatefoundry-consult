@@ -8,7 +8,7 @@
   options: --nf (Nearfield voice isolation first)  --up (Ant Flash: upscale output to 48 kHz)
 
 Input can be any PCM WAV (mono or stereo, any rate); it is sent as 16 kHz mono. Output is a WAV at the model's
-rate. Streams are billed per minute of audio sent. One stream lasts at most 14 minutes; for longer audio this
+rate. Streams are billed per minute open (or of audio sent, if more). One stream lasts at most 14 minutes; for longer audio this
 script opens a new stream and carries on (Ant Flash re-learns the voice in the first 3 seconds of each stream).
 Docs: https://groundstatefoundry.com/models/skill
 """
