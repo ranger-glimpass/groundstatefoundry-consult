@@ -15,7 +15,7 @@ is curl and one Python script.
 
 ## Models
 
-| id | what it does | output | price per minute streamed |
+| id | what it does | output | price per minute |
 |---|---|---|---|
 | `antflash-us` | Indian English → American English accent, same voice | 24 kHz | $0.009 |
 | `antflash-ar` | Indian English → Arabic-accented English, same voice | 24 kHz | $0.009 |
@@ -82,11 +82,15 @@ up; if the input runs more than about 1 s ahead of the model, the oldest audio i
 
 - **Streams at once:** 2 per account by default (ask for more). A third gets `{"t":"error","code":"stream_limit"}`.
 - **Length:** one stream lasts up to 14 minutes, then ends with `reason: "max_duration"`; open a new one to carry on
-  (the script does this for files). A stream with no audio for 20 s ends.
-- **Billing:** per minute of audio sent, taken from the credit that expires first, checked every 10 s. At zero:
-  `{"t":"error","code":"out_of_credit"}` and the stream ends.
+  (the script does this for files). Send audio in real time, silence included: a stream with no audio for 20 s
+  ends, and so does one sending under a quarter of real time for 20 s (`reason: "too_little_audio"`).
+- **Billing:** per minute the stream is open (from `ready` to the end) or of audio sent, whichever is more,
+  taken from the credit that expires first, checked every 10 s. At zero: `{"t":"error","code":"out_of_credit"}`
+  and the stream ends.
 - **Connect refused:** 401 bad key · 402 no credit left · 403 account disabled · 429 too many requests.
-- Other error codes: `bad_model`, `already_started` (one stream per connection), `busy`, `could_not_start`.
+- Other error codes: `bad_model`, `already_started` (one stream per connection), `busy`, `could_not_start`,
+  `unauthorized` (the key was replaced or the account disabled since connecting).
+- Messages: about 10 a second per stream is normal; well over that is dropped, and a flood closes the connection.
 
 ## 4. More credit
 
