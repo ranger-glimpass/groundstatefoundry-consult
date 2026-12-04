@@ -17,7 +17,7 @@ import argparse, asyncio, base64, json, os, sys, time, wave
 import numpy as np
 import websockets
 
-STREAM_URL = os.environ.get("GSF_STREAM_URL", "wss://hb6f4985gi.execute-api.ap-south-1.amazonaws.com/live")
+STREAM_URL = os.environ.get("GSF_STREAM_URL", "wss://stream.groundstatefoundry.com")
 PIECE = 1600                                    # 100 ms at 16 kHz
 CODES = {401: "API key not valid (check GSF_API_KEY)", 402: "no credit left: POST /v1/credits/request",
          403: "account disabled", 429: "rate limited: slow down"}

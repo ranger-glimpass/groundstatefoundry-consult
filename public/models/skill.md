@@ -9,8 +9,8 @@ Real-time speech models, used over a live stream: audio goes in in 100 ms pieces
 back as it is made. Every new account gets **$100 of credit, valid for 90 days**. No dashboard: everything below
 is curl and one Python script.
 
-- API: `https://nrmtn5577c.execute-api.ap-south-1.amazonaws.com`
-- Live streams: `wss://hb6f4985gi.execute-api.ap-south-1.amazonaws.com/live`
+- API: `https://api.groundstatefoundry.com`
+- Live streams: `wss://stream.groundstatefoundry.com`
 - Client script: `https://groundstatefoundry.com/models/skill/gsf_stream.py`
 
 ## Models
@@ -23,7 +23,7 @@ is curl and one Python script.
 | `nearfield` | keeps only the voice nearest the microphone; removes other voices and noise | 16 kHz | $0.003 |
 
 Options: `nf` = Nearfield voice isolation before the model (+$0.002/min; Ant Flash and Upscaler), `up` = upscale
-Ant Flash's output to 48 kHz (+$0.002/min). Current prices: `curl https://nrmtn5577c.execute-api.ap-south-1.amazonaws.com/v1/models`.
+Ant Flash's output to 48 kHz (+$0.002/min). Current prices: `curl https://api.groundstatefoundry.com/v1/models`.
 
 Ant Flash learns the speaker's voice from the first 3 seconds of speech, then converts the accent and keeps the
 voice. It runs about 0.5 s behind the speaker plus the network; Nearfield and the Upscaler about 0.05 s plus
@@ -32,9 +32,9 @@ the network. The models run in Mumbai (AWS ap-south-1).
 ## 1. Sign up and get a key
 
 ```bash
-curl -s -X POST https://nrmtn5577c.execute-api.ap-south-1.amazonaws.com/v1/signup -H 'content-type: application/json' -d '{"email":"you@company.com"}'
+curl -s -X POST https://api.groundstatefoundry.com/v1/signup -H 'content-type: application/json' -d '{"email":"you@company.com"}'
 # a 6-digit code arrives by email (valid 15 minutes); ask the user for it
-curl -s -X POST https://nrmtn5577c.execute-api.ap-south-1.amazonaws.com/v1/signup/verify -H 'content-type: application/json' -d '{"email":"you@company.com","code":"123456"}'
+curl -s -X POST https://api.groundstatefoundry.com/v1/signup/verify -H 'content-type: application/json' -d '{"email":"you@company.com","code":"123456"}'
 ```
 
 The reply has `api_key` (starts with `gsf_`). It is shown once: store it, for example as `GSF_API_KEY` in the
@@ -44,9 +44,9 @@ new key and revokes the old one (that is also how to recover a lost key); it doe
 ## 2. Check the account
 
 ```bash
-curl -s https://nrmtn5577c.execute-api.ap-south-1.amazonaws.com/v1/me    -H "Authorization: Bearer $GSF_API_KEY"   # balance, credit expiry, stream cap, streams running
-curl -s https://nrmtn5577c.execute-api.ap-south-1.amazonaws.com/v1/usage -H "Authorization: Bearer $GSF_API_KEY"   # recent streams: model, seconds, cost
-curl -s -X POST https://nrmtn5577c.execute-api.ap-south-1.amazonaws.com/v1/keys/rotate -H "Authorization: Bearer $GSF_API_KEY"   # new key, old one stops working
+curl -s https://api.groundstatefoundry.com/v1/me    -H "Authorization: Bearer $GSF_API_KEY"   # balance, credit expiry, stream cap, streams running
+curl -s https://api.groundstatefoundry.com/v1/usage -H "Authorization: Bearer $GSF_API_KEY"   # recent streams: model, seconds, cost
+curl -s -X POST https://api.groundstatefoundry.com/v1/keys/rotate -H "Authorization: Bearer $GSF_API_KEY"   # new key, old one stops working
 ```
 
 ## 3. Stream audio
@@ -65,7 +65,7 @@ The script prints how far the output runs behind the input.
 
 ### Protocol (to write your own client)
 
-WebSocket `wss://hb6f4985gi.execute-api.ap-south-1.amazonaws.com/live` with header `Authorization: Bearer <key>`. All messages are JSON text.
+WebSocket `wss://stream.groundstatefoundry.com` with header `Authorization: Bearer <key>`. All messages are JSON text.
 
 1. send `{"action":"start","model":"antflash-us","nf":0,"up":0}`
 2. receive `{"t":"status",...}` (a cold start takes a few seconds), then `{"t":"route","worker":"<id>"}` and
@@ -91,7 +91,7 @@ up; if the input runs more than about 1 s ahead of the model, the oldest audio i
 ## 4. More credit
 
 ```bash
-curl -s -X POST https://nrmtn5577c.execute-api.ap-south-1.amazonaws.com/v1/credits/request -H "Authorization: Bearer $GSF_API_KEY" \
+curl -s -X POST https://api.groundstatefoundry.com/v1/credits/request -H "Authorization: Bearer $GSF_API_KEY" \
   -H 'content-type: application/json' -d '{"amount_usd":500,"company":"Acme","note":"PO 1234"}'
 ```
 
