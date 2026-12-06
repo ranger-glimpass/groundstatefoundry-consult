@@ -27,7 +27,7 @@ Ant Flash's output to 48 kHz (+$0.002/min). Current prices: `curl https://api.gr
 
 Ant Flash learns the speaker's voice from the first 3 seconds of speech, then converts the accent and keeps the
 voice. It runs about 0.5 s behind the speaker plus the network; Nearfield and the Upscaler about 0.05 s plus
-the network. The models run in Mumbai (AWS ap-south-1).
+the network. The models run in Mumbai.
 
 ## 1. Sign up and get a key
 

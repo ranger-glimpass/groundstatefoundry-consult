@@ -46,12 +46,12 @@ export const PRODUCTS: Product[] = [
     page: true,
     line: "Your support agents and your customers each speak their own language, live on the call.",
     summary:
-      "Call Translate sits on the call between a support agent and a customer and translates each of them, as they talk, into the other's language. It runs on Google's Gemini Live Translate model, so it covers more than 70 languages and keeps each speaker's tone.",
+      "Call Translate sits on the call between a support agent and a customer and translates each of them, as they talk, into the other's language, in more than 70 languages.",
     bullets: [
       "Speech to speech, both ways, while each person is still talking",
       "More than 70 languages, detected automatically",
       "The speaker's own voice fades low the moment the translation starts",
-      "Built on Google's gemini-4-live-translate model",
+      "Starts translating while the speaker is still talking",
     ],
   },
   {
@@ -143,7 +143,7 @@ export function getProduct(slug: string) {
   return PRODUCTS.find((p) => p.slug === slug);
 }
 
-/** Languages Call Translate supports: everything gemini-4-live-translate supports (Google's list, December 2026). */
+/** Languages Call Translate supports. */
 export const TRANSLATE_LANGUAGES = [
   "Afrikaans", "Albanian", "Amharic", "Arabic", "Armenian", "Azerbaijani", "Basque", "Belarusian", "Bengali", "Bulgarian",
   "Catalan", "Chinese (Simplified)", "Chinese (Traditional)", "Croatian", "Czech", "Danish", "Dutch", "English", "Estonian",

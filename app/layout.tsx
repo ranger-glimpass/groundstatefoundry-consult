@@ -123,7 +123,7 @@ const JSON_LD = {
       "@type": "SoftwareApplication",
       name: "Call Translate",
       applicationCategory: "BusinessApplication",
-      description: "Live speech-to-speech translation between support agents and customers in more than 70 languages, built on Google's Gemini Live Translate.",
+      description: "Live speech-to-speech translation between support agents and customers in more than 70 languages.",
       url: `${SITE.url}/products/call-translate`,
     },
     {

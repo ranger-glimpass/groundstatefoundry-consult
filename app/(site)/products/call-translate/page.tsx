@@ -7,12 +7,12 @@ export const metadata: Metadata = {
   title: "Call Translate",
   alternates: { canonical: "/products/call-translate" },
   description:
-    "Call Translate translates support calls live, both ways: the agent speaks their language, the customer speaks theirs, and each hears the other in their own language. More than 70 languages, built on Google's Gemini Live Translate.",
+    "Call Translate translates support calls live, both ways: the agent speaks their language, the customer speaks theirs, and each hears the other in their own language. More than 70 languages.",
 };
 
 const STEPS = [
   { t: "The agent speaks", d: "In their own language. The customer hears the agent's real voice for the first moment, so the call never goes silent." },
-  { t: "Gemini translates as they talk", d: "The speech streams to Gemini Live Translate, which sends the translation back while the agent is still speaking, not after." },
+  { t: "It translates as they talk", d: "The translation comes back while the agent is still speaking, not after the sentence ends." },
   { t: "The original fades low", d: "As soon as the first translated word arrives, the agent's own voice drops by 16 dB and the translation takes over, in a voice chosen to match the speaker." },
   { t: "And the same the other way", d: "When the customer answers, the agent hears them in the agent's language, with the customer's own voice faded underneath." },
 ];
@@ -59,10 +59,8 @@ export default function CallTranslatePage() {
             />
           </div>
           <p className="mt-3 text-xs leading-relaxed text-[var(--color-dim)]">
-            A simulated call: both voices are made with Gemini text-to-speech, and every line was streamed in real
-            time through gemini-4-live-translate. The delays on screen are the ones we measured: the first translated
-            word arrived 1.7 to 1.9 s after the speaker started, and once 3.3 s, when the model waited for the end of a
-            short phrase.
+            A simulated call. The delays on screen are the ones we measured: the first translated word arrived
+            1.7 to 1.9 s after the speaker started, and once 3.3 s, when it waited for the end of a short phrase.
           </p>
         </div>
       </Container>
@@ -90,7 +88,7 @@ export default function CallTranslatePage() {
       <Container className="py-12">
         <h2 className="text-3xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-4xl">{TRANSLATE_LANGUAGES.length} languages</h2>
         <p className="mt-4 max-w-2xl leading-relaxed text-[var(--color-muted)]">
-          Every language Gemini Live Translate supports. The speaker&apos;s language is detected
+          The speaker&apos;s language is detected
           automatically, so a customer can simply start talking. Any of these can be the agent&apos;s
           language or the customer&apos;s.
         </p>
@@ -99,10 +97,6 @@ export default function CallTranslatePage() {
             <li key={l} className="rounded-full border border-[var(--color-border-bright)] px-3 py-1.5 text-sm text-[var(--color-muted)]">{l}</li>
           ))}
         </ul>
-        <p className="mt-6 text-sm text-[var(--color-dim)]">
-          Built on Google&apos;s <span className="font-mono">gemini-4-live-translate</span> model: call audio is
-          sent to Google&apos;s Gemini API to be translated.
-        </p>
       </Container>
 
       <Container className="py-12">
