@@ -7,10 +7,10 @@ import { SITE } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Products",
   alternates: { canonical: "/products" },
-  description: "Ground State Foundry's products: Lisn, an AI that talks and chats with your visitors, and Bubbles, an open-source tool for running fleets of AI coding agents. Our models are under /models.",
+  description: "Ground State Foundry's products: Lisn, an AI that talks and chats with your visitors; Call Translate, live speech translation between support agents and customers in 70+ languages; and Bubbles, an open-source tool for running fleets of AI coding agents. Our models are under /models.",
 };
 
-const ORDER = ["lisn", "bubbles"];
+const ORDER = ["lisn", "call-translate", "bubbles"];
 const SHIPPED = PRODUCTS.filter((p) => p.kind === "product").sort((a, b) => ORDER.indexOf(a.slug) - ORDER.indexOf(b.slug));
 
 export default function ProductsPage() {

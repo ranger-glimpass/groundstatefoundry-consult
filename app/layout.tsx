@@ -34,6 +34,8 @@ export const metadata: Metadata = {
     "Arabic voice AI",
     "website AI guide",
     "agent simulation",
+    "real-time call translation",
+    "live speech translation",
     "Bubbles",
     "open source agent IDE",
     "Claude Code agents",
@@ -116,6 +118,13 @@ const JSON_LD = {
       applicationCategory: "BusinessApplication",
       description: "An AI that talks to your customers on your website by voice or chat, in English and Arabic, with phone lines next.",
       url: `${SITE.url}/products/lisn`,
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Call Translate",
+      applicationCategory: "BusinessApplication",
+      description: "Live speech-to-speech translation between support agents and customers in more than 70 languages, built on Google's Gemini Live Translate.",
+      url: `${SITE.url}/products/call-translate`,
     },
     {
       "@type": "SoftwareSourceCode",

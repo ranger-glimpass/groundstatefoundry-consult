@@ -9,7 +9,7 @@ export const LISN_AGENT_ID = "6ad3df8f20ae684a1d8fa881";
 export const LISN_WIDGET_SRC = "https://my.groundstatefoundry.com/widget-v2.js";
 
 export type Product = {
-  slug: "lisn" | "bubbles" | "nearfield" | "audio-upscaler" | "ant-flash";
+  slug: "lisn" | "bubbles" | "call-translate" | "nearfield" | "audio-upscaler" | "ant-flash";
   kind: "model" | "product";
   group?: "audio-essentials"; // models only
   repo?: string; // public repos only; private ones offer access on request
@@ -36,6 +36,22 @@ export const PRODUCTS: Product[] = [
       "Answers from your own business knowledge, and says when it does not know",
       "Captures leads, books appointments and callbacks, hands over to a person",
       "English and Arabic, including mixed-language speech",
+    ],
+  },
+  {
+    slug: "call-translate",
+    kind: "product",
+    name: "Call Translate",
+    status: "Early access",
+    page: true,
+    line: "Your support agents and your customers each speak their own language, live on the call.",
+    summary:
+      "Call Translate sits on the call between a support agent and a customer and translates each of them, as they talk, into the other's language. It runs on Google's Gemini Live Translate model, so it covers more than 70 languages and keeps each speaker's tone.",
+    bullets: [
+      "Speech to speech, both ways, while each person is still talking",
+      "More than 70 languages, detected automatically",
+      "The speaker's own voice fades low the moment the translation starts",
+      "Built on Google's gemini-4-live-translate model",
     ],
   },
   {
@@ -126,6 +142,18 @@ export function itemHref(p: Product) {
 export function getProduct(slug: string) {
   return PRODUCTS.find((p) => p.slug === slug);
 }
+
+/** Languages Call Translate supports: everything gemini-4-live-translate supports (Google's list, December 2026). */
+export const TRANSLATE_LANGUAGES = [
+  "Afrikaans", "Albanian", "Amharic", "Arabic", "Armenian", "Azerbaijani", "Basque", "Belarusian", "Bengali", "Bulgarian",
+  "Catalan", "Chinese (Simplified)", "Chinese (Traditional)", "Croatian", "Czech", "Danish", "Dutch", "English", "Estonian",
+  "Filipino", "Finnish", "French", "Galician", "Georgian", "German", "Greek", "Hausa", "Hebrew", "Hindi", "Hungarian",
+  "Icelandic", "Indonesian", "Italian", "Japanese", "Javanese", "Kannada", "Kazakh", "Kinyarwanda", "Korean", "Lao",
+  "Latvian", "Lithuanian", "Macedonian", "Malay", "Malayalam", "Marathi", "Nepali", "Norwegian", "Persian", "Polish",
+  "Portuguese (Brazil)", "Portuguese (Portugal)", "Punjabi", "Romanian", "Russian", "Serbian", "Sindhi", "Sinhala", "Slovak",
+  "Slovenian", "Spanish", "Sundanese", "Swedish", "Tamil", "Telugu", "Thai", "Turkish", "Ukrainian", "Urdu", "Uzbek",
+  "Vietnamese", "Zulu",
+];
 
 /** Lisn's four capabilities, with the shipped system each one comes from. */
 export const LISN_CAPABILITIES = [
