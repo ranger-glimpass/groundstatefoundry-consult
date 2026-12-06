@@ -71,7 +71,9 @@ WebSocket `wss://stream.groundstatefoundry.com` with header `Authorization: Bear
 2. receive `{"t":"status",...}` (a cold start takes a few seconds), then `{"t":"route","worker":"<id>"}` and
    `{"t":"ready","sr":<output rate>,"algo_ms":<model look-ahead>}`, in either order: wait for both
 3. send audio, about every 100 ms, in real time: `{"action":"audio","to":"<worker id>","n":<samples sent before this piece>,"pcm":"<base64 int16 little-endian, 16 kHz mono>"}`
-4. receive `{"t":"out","pcm":"<base64 int16 at sr>","end":<output samples so far>}` as the model makes it
+4. receive `{"t":"out","pcm":"<base64 int16 at sr>","end":<output samples so far>}` as the model makes it. With Ant
+   Flash, pieces sent while it learns the voice carry `"ref":1` (the speaker's own sound, passed through), and
+   `{"t":"enrolled","in":<16 kHz input samples>}` marks when it has learned it; drop `ref` pieces to keep only converted speech
 5. to finish: send about 1 s of silence (so the last words come out), then `{"action":"stop","to":"<worker id>"}`;
    receive `{"t":"end","reason":...}`
 

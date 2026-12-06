@@ -156,6 +156,10 @@ class Session {
   inRec: Float32Array[] = []; outRec: Float32Array[] = []; source: "mic" | "sample" = "sample";
   parts: [string, number][] = []; tm: Record<string, number> = {}; playQ = NaN;
   nextPlay = 0; lagS = NaN; rtt = NaN; pinger = 0; algo = 0; enrolled: boolean | null = null; t0 = 0; closed = false;
+  // Ant Flash learns the voice from the first seconds of speech and passes them through meanwhile. That reference is
+  // never played or kept: output (and the saved input) start where the converted speech starts.
+  accent = false; hear: Hear = "live"; got = 0; keepIn = 0; keepOut = Infinity;
+  sampleBuf: AudioBuffer | null = null; head: AudioNode | null = null;
   onPhase: (p: Phase, msg?: string) => void; fmax: number;
   constructor(fmax: number, onPhase: (p: Phase, msg?: string) => void) { this.fmax = fmax; this.inSpec = new Spec(16000, fmax); this.onPhase = onPhase; }
 
@@ -163,20 +167,20 @@ class Session {
     this.ctx = new AudioContext({ latencyHint: "interactive" });
     await this.ctx.resume();
     await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP], { type: "application/javascript" })));
-    const ctx = this.ctx; this.source = source;
+    const ctx = this.ctx; this.source = source; this.accent = model.startsWith("antflash"); this.keepOut = this.accent ? Infinity : 0;
     let src: AudioNode;
     if (source === "mic") {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
       src = ctx.createMediaStreamSource(this.stream);
     } else {
       const buf = await ctx.decodeAudioData(await (await fetch(sampleUrl)).arrayBuffer());
-      const b = ctx.createBufferSource(); b.buffer = buf; b.loop = true; b.start(); src = b;
+      const b = ctx.createBufferSource(); b.buffer = buf; b.loop = true; b.start(); src = b; this.sampleBuf = buf;
     }
     this.srcNode = src;
     // anti-alias before 16 kHz; phone band for the upscaler so what you see and hear is what the model gets
     let tail: AudioNode = src;
     const cuts = model === "upscaler" ? [3600, 3600] : [7600];
-    for (const f of cuts) { const q = ctx.createBiquadFilter(); q.type = "lowpass"; q.frequency.value = f; q.Q.value = 0.7; tail.connect(q); tail = q; }
+    for (const f of cuts) { const q = ctx.createBiquadFilter(); q.type = "lowpass"; q.frequency.value = f; q.Q.value = 0.7; tail.connect(q); tail = q; this.head ??= q; }
     const tap = new AudioWorkletNode(ctx, "gsf-tap");
     const mute = ctx.createGain(); mute.gain.value = 0;
     tail.connect(tap); tap.connect(mute); mute.connect(ctx.destination);
@@ -198,10 +202,26 @@ class Session {
     this.ws.onclose = () => { if (!this.closed && this.ready) this.onPhase("ended"); };
   }
 
+  get learning() { return this.accent && this.enrolled !== true; }
+
   setHear(h: Hear) {
-    if (!this.inGain) return;
-    // live: hear the model as it comes back. after: stay quiet (a sample is heard as it plays), play back after Stop
-    this.outGain.gain.value = h === "live" ? 1 : 0; this.inGain.gain.value = h === "after" && this.source === "sample" ? 1 : 0;
+    this.hear = h; if (!this.inGain) return;
+    // live: hear the model as it comes back. after: stay quiet (a sample is heard as it plays, once the voice is learned), play back after Stop
+    this.outGain.gain.value = h === "live" ? 1 : 0; this.inGain.gain.value = h === "after" && this.source === "sample" && !this.learning ? 1 : 0;
+  }
+
+  /** The voice is learned (`inN`: 16 kHz input samples it was learned from). A sample starts again from the top, so the
+   *  whole of it is heard converted; with the microphone, output starts with the speech after the reference. */
+  onEnrolled(inN: number) {
+    this.enrolled = true;
+    let from = inN;
+    if (this.source === "sample" && this.sampleBuf && this.head && !this.closed) {
+      try { (this.srcNode as AudioBufferSourceNode).stop(); } catch {}
+      const b = this.ctx.createBufferSource(); b.buffer = this.sampleBuf; b.loop = true; b.connect(this.head); b.start(); this.srcNode = b;
+      from = this.n + this.pend.length + 800;      // everything already captured belongs to the reference take (+50 ms in flight)
+    }
+    this.keepIn = from; this.keepOut = from + Math.round(this.algo * 16000);      // output k is input k minus the look-ahead
+    this.setHear(this.hear);
   }
 
   onFrame(x: Float32Array, t: number) {
@@ -240,15 +260,25 @@ class Session {
     else if (m.t === "route") this.worker = m.worker as string;
     else if (m.t === "ready") {
       this.ready = { sr: m.sr as number, algo_ms: m.algo_ms as number }; this.algo = (m.algo_ms as number) / 1000;
+      if (this.accent && this.enrolled === null) this.enrolled = false;
       this.parts = (m.parts as [string, number][]) || [];
       this.outSpec = new Spec(this.ready.sr, this.fmax);
     } else if (m.t === "status") this.onPhase("waking", m.msg as string);
     else if (m.t === "error") this.onPhase("error", m.msg === "busy" ? "All live demo slots are in use. Try again in a minute." : "The demo server had a problem. Try again.");
     else if (m.t === "end") { if (!this.closed) this.onPhase("ended"); }
+    else if (m.t === "enrolled") this.onEnrolled(m.in as number);
     else if (m.t === "out" && this.ready) {
       const raw = Uint8Array.from(atob(m.pcm as string), (c) => c.charCodeAt(0));
-      const i16 = new Int16Array(raw.buffer), sr = this.ready.sr, y = new Float32Array(i16.length);
+      const i16 = new Int16Array(raw.buffer), sr = this.ready.sr; let y = new Float32Array(i16.length);
       for (let i = 0; i < y.length; i++) y[i] = i16[i] / 32768;
+      if (!y.length) return;
+      const st = m.stats as { enrolled?: boolean; tm?: Record<string, number> } | undefined;
+      if (st?.tm) this.tm = st.tm;
+      this.got = m.end as number;
+      // drop the reference take: pieces passed through while the voice is learned, and output from before the restart
+      const a16 = ((this.got - y.length) * 16000) / sr;
+      if (m.ref || this.got * 16000 / sr <= this.keepOut) return;
+      if (a16 < this.keepOut) y = y.subarray(Math.round(((this.keepOut - a16) * sr) / 16000));
       if (!y.length) return;
       this.outRec.push(y);
       const ctx = this.ctx, now = ctx.currentTime;
@@ -262,9 +292,6 @@ class Session {
       this.outSpec!.push(y, startT); this.outCols.push(...this.outSpec!.cols.splice(0));
       const lag = this.nextPlay - this.capTime(((m.end as number) * 16000) / sr);
       if (isFinite(lag)) this.lagS = isFinite(this.lagS) ? this.lagS * 0.8 + lag * 0.2 : lag;
-      const st = m.stats as { enrolled?: boolean; tm?: Record<string, number> } | undefined;
-      if (st && typeof st.enrolled === "boolean") this.enrolled = st.enrolled;
-      if (st?.tm) this.tm = st.tm;
     }
   }
 
@@ -277,10 +304,13 @@ class Session {
     const z = b64(new Int16Array(1600));
     for (let i = 0; i < 10; i++) { this.ws.send(JSON.stringify({ action: "audio", to: this.worker, n: this.n, pcm: z })); this.n += 1600; }
     const want = this.n * (this.ready.sr / 16000), t = performance.now();
-    while (performance.now() - t < 4000 && this.outRec.reduce((a, p) => a + p.length, 0) < want - this.ready.sr * 0.05) await new Promise((r) => setTimeout(r, 100));
+    while (performance.now() - t < 4000 && this.got < want - this.ready.sr * 0.05) await new Promise((r) => setTimeout(r, 100));
     this.stop();
     if (!this.inRec.length || !this.outRec.length) return null;
-    return { inUrl: wavUrl(this.inRec, 16000), outUrl: wavUrl(this.outRec, this.ready.sr), secs: Math.round(this.inRec.length / 10), name: "" };
+    // the original, from where the converted speech starts (the reference take is not kept)
+    const all = new Float32Array(this.inRec.length * 1600); this.inRec.forEach((p, i) => all.set(p, i * 1600));
+    const inKept = all.subarray(Math.min(all.length, this.keepIn));
+    return { inUrl: wavUrl([inKept], 16000), outUrl: wavUrl(this.outRec, this.ready.sr), secs: Math.round(inKept.length / 16000), name: "" };
   }
 
   stop() {
@@ -392,6 +422,7 @@ export default function LiveStudio() {
     const r = await s.finish();
     if (sess.current === s) sess.current = null;
     setFinishing(false); setPhase("idle"); setRec(r && { ...r, name: M.name });
+    if (!r && s.learning) { setPhase("error"); setMsg(source === "mic" ? "Stopped before your voice was identified. Press Start and talk for a few seconds." : "Stopped before the voice was identified. Press Start and let the sample play."); }
     if (r && hear === "after") setTimeout(() => outPlayer.current?.play().catch(() => {}), 50);
   }
 
@@ -402,7 +433,9 @@ export default function LiveStudio() {
     phase === "connecting" ? "Connecting…" :
     phase === "waking" ? (msg === "loading" || read.secs > 4 ? `Starting the model… ${read.secs} s (the first start takes up to 40 s)` : "Starting the model…") :
     finishing ? "Collecting the last of the output…" :
-    phase === "live" ? (learning ? "Live. Learning the voice: the first 3 seconds of speech pass through unchanged." : hear === "after" ? "Recording. Press Stop to hear the result." : "Live") :
+    phase === "live" ? (learning
+      ? (source === "mic" ? "Identifying your voice… keep talking. You will hear only the converted speech, from the moment it is done." : "Identifying the speaker's voice from the first seconds… the sample then starts again from the beginning.")
+      : hear === "after" ? "Recording. Press Stop to hear the result." : "Live") :
     phase === "ended" ? "Session ended. Press Start to go again." :
     phase === "error" ? msg : "";
 
@@ -505,7 +538,8 @@ export default function LiveStudio() {
 
         <div className="mt-6 space-y-3">
           <LaneView label={model === "upscaler" ? "In: phone quality (8 kHz)" : "In"} cv={inCv} fmax={fmax} lag={phase === "live" ? read.lag : NaN} windowS={windowS} />
-          <LaneView label="Out: as you hear it" cv={outCv} fmax={fmax} lag={NaN} windowS={windowS} />
+          <LaneView label="Out: as you hear it" cv={outCv} fmax={fmax} lag={NaN} windowS={windowS}
+            note={learning ? (source === "mic" ? "Identifying your voice…" : "Identifying the voice…") : ""} />
         </div>
         <div className="mt-2 flex justify-between text-[10px] text-[var(--color-dim)] sm:text-xs">
           <span>{windowS} s ago</span><span>now</span>
@@ -522,7 +556,7 @@ export default function LiveStudio() {
   );
 }
 
-function LaneView({ label, cv, fmax, lag, windowS }: { label: string; cv: React.RefObject<HTMLCanvasElement | null>; fmax: number; lag: number; windowS: number }) {
+function LaneView({ label, cv, fmax, lag, windowS, note = "" }: { label: string; cv: React.RefObject<HTMLCanvasElement | null>; fmax: number; lag: number; windowS: number; note?: string }) {
   const pct = isFinite(lag) ? Math.min(100, (lag / windowS) * 100) : NaN;
   return (
     <div>
@@ -533,6 +567,13 @@ function LaneView({ label, cv, fmax, lag, windowS }: { label: string; cv: React.
       <div className="relative">
         <canvas ref={cv} className="block h-24 w-full rounded-lg border border-[var(--color-border)] sm:h-32" style={{ imageRendering: "auto" }} />
         <div className="pointer-events-none absolute inset-y-0 right-0 w-px bg-[var(--color-neon)] opacity-70" />
+        {note && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <span className="flex items-center gap-2 rounded-full bg-black/70 px-3 py-1.5 text-xs text-white sm:text-sm">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--color-neon)]" />{note}
+            </span>
+          </div>
+        )}
         {isFinite(pct) && (
           <div className="pointer-events-none absolute inset-y-0 border-l border-dashed border-white/60" style={{ right: `${pct}%` }}>
             <span className="absolute -top-0.5 left-1 whitespace-nowrap rounded bg-black/70 px-1 text-[10px] text-white">playing now</span>
