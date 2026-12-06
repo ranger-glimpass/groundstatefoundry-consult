@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { Container } from "@/components/ui";
 import { TRANSLATE_LANGUAGES } from "@/lib/products";
+import { CallDemoTabs } from "@/components/products/CallDemoTabs";
 
 export const metadata: Metadata = {
   title: "Call Translate",
@@ -43,24 +44,16 @@ export default function CallTranslatePage() {
 
       <Container className="py-16">
         <div id="demo" className="scroll-mt-24">
-          <h2 className="text-3xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-4xl">A support call, English and Spanish</h2>
+          <h2 className="text-3xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-4xl">A support call, in five language pairs</h2>
           <p className="mt-4 max-w-2xl leading-relaxed text-[var(--color-muted)]">
             Four lanes: what each person says, and what the other person hears. Watch the speaker&apos;s own
             voice fade when the translation starts. Turn the sound on.
           </p>
-          <div className="card mt-8 overflow-hidden p-0">
-            <video
-              src="/products/call-translate/demo.mp4"
-              poster="/products/call-translate/poster.jpg"
-              controls
-              playsInline
-              preload="metadata"
-              className="block aspect-video w-full bg-black"
-            />
-          </div>
+          <CallDemoTabs />
           <p className="mt-3 text-xs leading-relaxed text-[var(--color-dim)]">
-            A simulated call. The delays on screen are the ones we measured: the first translated word arrived
-            1.7 to 1.9 s after the speaker started, and once 3.3 s, when it waited for the end of a short phrase.
+            A simulated call. The delays on screen are the ones we measured: across the five calls, the first translated
+            word usually arrived 1.6 to 1.9 s after the speaker started, and now and then 3 to 4 s, when it waited for
+            the end of a short phrase.
           </p>
         </div>
       </Container>
