@@ -5,12 +5,12 @@
   export GSF_API_KEY=gsf_...
   python gsf_stream.py --model antflash-us input.wav output.wav        # a file, sent at real-time pace
   python gsf_stream.py --model nearfield --mic output.wav              # the microphone (pip install sounddevice); Ctrl-C to stop
-  options: --nf (Nearfield voice isolation first)  --up (Ant Flash: upscale output to 48 kHz)
+  options: --nf (Upscaler, Ant Flash: Nearfield voice isolation first)  --up (Ant Flash only: upscale output to 48 kHz)
 
 Input can be any PCM WAV (mono or stereo, any rate); it is sent as 16 kHz mono. Output is a WAV at the model's
 rate. Streams are billed per minute open (or of audio sent, if more). One stream lasts at most 14 minutes; for longer audio this
 script opens a new stream and carries on (Ant Flash re-learns the voice in the first 3 seconds of each stream).
-Docs: https://groundstatefoundry.com/models/skill
+Docs: https://groundstatefoundry.com/skills.md
 """
 import argparse, asyncio, base64, json, os, sys, time, wave
 

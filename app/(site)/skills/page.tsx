@@ -5,8 +5,8 @@ import CopyLine from "@/components/models/CopyLine";
 import { API_PRICES, LISN_WIDGET_SRC } from "@/lib/products";
 import { SITE } from "@/lib/site";
 
-/* DRAFT for review. edge.groundstatefoundry.com is the PLANNED production host for the early-access parts
-   (v2 sessions, adapters, SIP extension, browser extension); it does not exist yet. */
+/* The host for the early-access parts (v2 sessions, adapters, SIP extension, browser extension).
+   Keep this page consistent with public/skills.md (source: gsf-api skill/SKILL.md, skill/publish.py). */
 const EDGE = "edge.groundstatefoundry.com";
 const PROMPT =
   "Read https://groundstatefoundry.com/skills.md and connect Ground State Foundry's voice products to my phone system.";
@@ -49,19 +49,20 @@ function H2({ id, label, children }: { id: string; label: string; children: Reac
 }
 
 const INSTALL = [
-  { t: "Any agent, with skills.sh", d: "Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode and others.", c: "npx skills add Ground-State-Foundry/voice-skill" },
+  { t: "Any agent, with skills.sh", d: "Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode and others. Needs Node 22 or later.", c: "npx skills add Ground-State-Foundry/voice-skill" },
   { t: "Claude Code plugin", d: "From our plugin marketplace.", c: "/plugin marketplace add Ground-State-Foundry/voice-skill\n/plugin install voice-models@ground-state-foundry" },
   { t: "Gemini CLI extension", d: "Installs the skill and our docs server.", c: "gemini extensions install https://github.com/Ground-State-Foundry/voice-skill" },
+  { t: "MCP server", d: "Read-only docs for any MCP client: this guide, live models and prices, the client scripts. Streamable HTTP, no auth.", c: "claude mcp add --transport http ground-state-foundry \\\n  https://api.groundstatefoundry.com/mcp" },
 ];
 
-const MODELS: { name: string; id: string; href: string; does: string }[] = [
-  { name: "Nearfield", id: "nearfield", href: "/models/nearfield", does: "Keeps only the voice nearest the microphone. Noise and other people talking nearby are removed before anyone hears them." },
-  { name: "Ant Flash US", id: "antflash-us", href: "/models/ant-flash", does: "Changes an Indian English accent to American English, live, in the speaker's own voice." },
-  { name: "Ant Flash Arabic", id: "antflash-ar", href: "/models/ant-flash", does: "Changes an Indian English accent to Arabic-accented English, live, in the speaker's own voice." },
-  { name: "Audio Upscaler", id: "upscaler", href: "/models/audio-upscaler", does: "Rebuilds phone-band speech (8 or 16 kHz) as full-band 48 kHz audio, without changing the voice or the words." },
+const MODELS: { name: string; id: string; href: string; does: string; opts: string }[] = [
+  { name: "Nearfield", id: "nearfield", href: "/models/nearfield", does: "Keeps only the voice nearest the microphone. Noise and other people talking nearby are removed before anyone hears them.", opts: "none" },
+  { name: "Ant Flash US", id: "antflash-us", href: "/models/ant-flash", does: "Changes an Indian English accent to American English, live, in the speaker's own voice.", opts: "nf (Nearfield first), up (48 kHz output)" },
+  { name: "Ant Flash Arabic", id: "antflash-ar", href: "/models/ant-flash", does: "Changes an Indian English accent to Arabic-accented English, live, in the speaker's own voice.", opts: "nf (Nearfield first), up (48 kHz output)" },
+  { name: "Audio Upscaler", id: "upscaler", href: "/models/audio-upscaler", does: "Rebuilds phone-band speech (8 or 16 kHz) as full-band 48 kHz audio, without changing the voice or the words.", opts: "nf (Nearfield first)" },
 ];
 
-const CALL_PRODUCTS: { name: string; id: string; href?: string; s: Status; badge?: string; does: string; hears: string }[] = [
+const CALL_PRODUCTS: { name: string; id: string; href?: string; s: Status; badge?: string; does: string; hears: string; opts: string }[] = [
   {
     name: "Call Translate",
     id: "translate",
@@ -69,6 +70,7 @@ const CALL_PRODUCTS: { name: string; id: string; href?: string; s: Status; badge
     s: "early",
     does: "Agent and customer each speak their own language, in more than 70 languages.",
     hears: "Each side hears the other's own voice, turned down, under the translation into their language.",
+    opts: "nf (default on), original: duck | mute | full, duck_db (default -16)",
   },
   {
     name: "Live accent conversion",
@@ -77,6 +79,7 @@ const CALL_PRODUCTS: { name: string; id: string; href?: string; s: Status; badge
     s: "early",
     does: "The agent's accent changes as they speak, in their own voice (American or Arabic-accented English).",
     hears: "The customer hears the agent through Ant Flash. The agent hears the customer as is.",
+    opts: "voice: us | ar, nf (default on), up (48 kHz sessions only)",
   },
 ];
 
@@ -86,14 +89,14 @@ const ROUTES: { n: string; t: string; d: string; for: string; tested: string }[]
     t: "WebSocket (wss)",
     d: "Our session protocol, plus adapters that speak each platform's own media-stream protocol. Point the platform's stream at us; no code on your side.",
     for: "Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk, FreeSWITCH, Pipecat, your own code.",
-    tested: "Asterisk, FreeSWITCH and Pipecat tested for real; Twilio, Telnyx, Plivo, Vonage and Exotel against simulators of their documented protocols.",
+    tested: "In our lab: real Asterisk, FreeSWITCH and Pipecat; Twilio, Telnyx, Plivo, Vonage and Exotel against simulators of their documented protocols.",
   },
   {
     n: "02",
     t: "SIP extension",
     d: "We register on your PBX as an extension, like a desk phone. Route a number or a queue to it. We answer (Lisn), or sit in the middle of the call: queue → our extension → we dial the agent.",
     for: "Any PBX that registers SIP extensions, with no dialplan or code changes.",
-    tested: "Tested on a real Asterisk 22 PBX: answer and middle mode, four codecs, DTMF, 10-minute calls, restarts.",
+    tested: "In our lab, on a real Asterisk 22 PBX: answer and middle mode, four codecs, DTMF, 10-minute calls, restarts.",
   },
   {
     n: "03",
@@ -181,7 +184,7 @@ wss://gsf:KEY@${EDGE}/v2/exotel/product=accent/session=<id>/leg=customer?sample-
   {
     id: "asterisk-ws",
     name: "Asterisk: WebSocket channel",
-    tested: "Real Asterisk 22.12, 10-minute calls",
+    tested: "Real Asterisk 22.12, 10-minute calls (tested in our lab)",
     note: "For Asterisk 20.16+, 21.11+, 22.6+ or 23+. Asterisk connects out to us. websocket_client.conf, then the dialplan.",
     code: `[gsf]
 type = websocket_client
@@ -197,7 +200,7 @@ exten => 500,1,Dial(WebSocket/gsf/c(slin16)v(product=nearfield))`,
   {
     id: "asterisk-audiosocket",
     name: "Asterisk: AudioSocket",
-    tested: "Real Asterisk 22.12, 10-minute calls",
+    tested: "Real Asterisk 22.12, 10-minute calls (tested in our lab)",
     note: "For any Asterisk 18+. AudioSocket carries only a UUID: bind one to your parameters first (func_curl), then connect. Outbound TCP 9092.",
     code: `exten => 520,1,Answer()
  same => n,Set(GSF=\${CURL(https://${EDGE}/v2/audiosocket/bind?product=nearfield&format=text&key=KEY)})
@@ -207,7 +210,7 @@ exten => 500,1,Dial(WebSocket/gsf/c(slin16)v(product=nearfield))`,
   {
     id: "freeswitch",
     name: "FreeSWITCH",
-    tested: "Real FreeSWITCH 1.10.12, 10 minutes, no drift",
+    tested: "Real FreeSWITCH 1.10.12, 10 minutes, no drift (tested in our lab)",
     note: "mod_audio_fork in binary stream mode (the trailing true true 16000). Its JSON mode and the free mod_audio_stream can't play audio back. If the first start right after answer returns -ERR, retry once after 0.5 s.",
     code: `uuid_audio_fork <uuid> start wss://${EDGE}/v2/freeswitch?rate=16000&product=nearfield&key=KEY mono 16k gsf {} true true 16000`,
     test: "With product=echo on a bridged (or playing) channel: the command returns +OK and you hear yourself.",
@@ -215,7 +218,7 @@ exten => 500,1,Dial(WebSocket/gsf/c(slin16)v(product=nearfield))`,
   {
     id: "pipecat",
     name: "Pipecat",
-    tested: "Real Pipecat 1.18 pipelines",
+    tested: "Pipecat 1.18 pipelines (tested in our lab)",
     note: "A frame processor on the caller's audio, the bot's voice, or both. Fails open: audio passes through if our service is unreachable.",
     code: `from pipecat_gsf import GSFProcessor
 pipeline = Pipeline([transport.input(),
@@ -223,12 +226,12 @@ pipeline = Pipeline([transport.input(),
     stt, llm, tts,
     GSFProcessor(url="wss://${EDGE}/v2/stream", api_key=KEY, product="antflash-us", direction="output"),
     transport.output()])`,
-    test: "Use product=echo on the input and talk to the bot: its transcripts still look normal. Then switch to nearfield.",
+    test: "Use product=echo on the input and talk to the bot: its transcripts still look normal. Then switch to nearfield. Meanwhile, or without early access: prototype with the v1 stream API, from a FrameProcessor of your own (see /skills.md, 5.9).",
   },
   {
     id: "sip",
     name: "SIP extension (any PBX)",
-    tested: "Real Asterisk 22 PBX",
+    tested: "Real Asterisk 22 PBX (tested in our lab)",
     note: "Create an extension on your PBX for us and register it. Modes: answer (we answer: Lisn or a model), middle (we dial options.forward_to and bridge both legs through accent or translate), process (a model on the caller).",
     code: `curl -s -X POST https://${EDGE}/v2/sip/extensions -H "Authorization: Bearer $GSF_API_KEY" \\
   -H 'content-type: application/json' -d '{
@@ -240,7 +243,7 @@ pipeline = Pipeline([transport.input(),
   {
     id: "extension",
     name: "Browser extension",
-    tested: "Headless Chrome, a real web phone on a lab PBX",
+    tested: "Headless Chrome, a real web phone on a lab PBX (tested in our lab)",
     note: "Load the package (shared with early-access accounts), add your API key and product in Settings, then switch it on for your web phone's site.",
     code: `chrome://extensions → Developer mode → Load unpacked
 Toolbar button → Settings: API key, service wss://${EDGE}, product, languages → Test connection
@@ -251,11 +254,11 @@ Open the web phone → "Use on this site" → reload`,
 
 const LIMITS: { t: string; d: string }[] = [
   { t: "Stream caps per seat", d: "Each key has a cap on streams at once (2 by default; see /v1/me). One session is one stream, whatever its legs, and each agent seat on a call is one session. Ask us to raise the cap to the number of seats on calls at the same time." },
-  { t: "Calls over 15 minutes", d: "Supported. Tested: 30-minute Ant Flash sessions with no drift or lost audio, and a 15-minute Call Translate call as fast at the end as at the start. In early access one session lasts up to 60 minutes. v1 streams end at 14 minutes; open a new one." },
+  { t: "Calls over 15 minutes", d: "Supported. Tested in our lab: 30-minute Ant Flash sessions with no drift or lost audio, and a 15-minute Call Translate call as fast at the end as at the start. In early access one session lasts up to 60 minutes. v1 streams end at 14 minutes; open a new one. A v1 stream that receives no audio for 20 s (counted from ready, then from the last audio) ends with reason stopped: send silence to hold it open." },
   { t: "Always send the agent's language", d: "The customer's language is detected if you leave it out. But nothing can be translated into a language nobody has spoken yet: without the agent's, their greeting reaches the customer 6-10 s late." },
   { t: "Hindi and Urdu: pass a hint", d: "Spoken, they are very close: without a hint about 1 in 4 Urdu openers were taken for Hindi. Give the leg lang_hint [\"ur\"], or an allowed set. We never switch between them on our own." },
   { t: "Formats", d: "v2: pcm16, u-law or A-law at 8, 16, 24 or 48 kHz, the same both ways. Each adapter takes its platform's own formats. v1: 16-bit PCM in, the model's rate out." },
-  { t: "Latency", d: "Model delay: Nearfield ~50 ms, Audio Upscaler ~45 ms, Ant Flash ~0.45 s, plus the network (the models run in Mumbai). Added by the route: adapters 15-50 ms, SIP extension ~40 ms, browser extension ~75-105 ms. Call Translate: the translation starts about 1.5-2 s after the speaker does." },
+  { t: "Latency", d: "Model delay: Nearfield ~50 ms, Audio Upscaler ~45 ms, Ant Flash ~0.45 s, plus the network (the models run in Mumbai). Added by the route (measured in our lab): adapters 15-50 ms, SIP extension ~40 ms, browser extension ~75-105 ms. Call Translate: the translation starts about 1.5-2 s after the speaker does." },
 ];
 
 export default function SkillsPage() {
@@ -282,8 +285,14 @@ export default function SkillsPage() {
 
       <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-[var(--color-muted)]">
         <span className="flex items-center gap-2"><Badge s="live" /> in production today</span>
-        <span className="flex items-center gap-2"><Badge s="early" /> works in staging; we switch it on for your account</span>
+        <span className="flex items-center gap-2"><Badge s="early" /> we switch it on for your account</span>
       </div>
+      <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[var(--color-muted)]">
+        Any API key works on the v2 host. The models and <code>echo</code> are open to every account; <code>accent</code>,{" "}
+        <code>translate</code> and <code>lisn</code> sessions answer 403 <code>early_access_required</code> until we switch
+        your account on (write to <a href={`mailto:${SITE.email}`} className="link-u">{SITE.email}</a>). Meanwhile, or
+        without early access: prototype with the v1 stream API (section 3 of <a className="link-u" href="/skills.md">/skills.md</a>).
+      </p>
 
       {/* ───────────── INSTALL ───────────── */}
       <H2 id="install" label="install">Install the skill</H2>
@@ -291,7 +300,7 @@ export default function SkillsPage() {
         Or skip the install and paste the line above. Sign-up happens in the terminal: your email, a code, and an API key
         with $20 of credit for 90 days.
       </p>
-      <div className="mt-8 grid gap-5 lg:grid-cols-3">
+      <div className="mt-8 grid gap-5 md:grid-cols-2">
         {INSTALL.map((x) => (
           <div key={x.t} className="card flex min-w-0 flex-col p-6">
             <h3 className="text-lg font-semibold text-[var(--color-fg)]">{x.t}</h3>
@@ -327,6 +336,7 @@ export default function SkillsPage() {
               <code className="text-xs text-[var(--color-dim)]">{m.id}</code>
             </div>
             <p className="mt-2 text-sm leading-relaxed text-[var(--color-muted)]">{m.does}</p>
+            <p className="mt-2 text-xs text-[var(--color-dim)]">Options: {m.opts}</p>
           </div>
         ))}
       </div>
@@ -351,6 +361,7 @@ export default function SkillsPage() {
             </div>
             <p className="mt-2 text-sm leading-relaxed text-[var(--color-fg)]">{p.does}</p>
             <p className="mt-2 text-sm leading-relaxed text-[var(--color-muted)]">{p.hears}</p>
+            <p className="mt-2 text-xs text-[var(--color-dim)]">Options: {p.opts}</p>
           </div>
         ))}
       </div>
@@ -374,7 +385,8 @@ export default function SkillsPage() {
               <Badge s="early" label="Early access · available now" />
             </div>
             <p className="mt-2 text-sm text-[var(--color-muted)]">
-              One script tag. Paste <code>groundstatefoundry.com/skill</code> into your coding agent to set it up.
+              One script tag. Paste <code className="break-all">https://my.groundstatefoundry.com/skill</code> (the
+              Lisn install guide) into your coding agent to set it up.
             </p>
             <Code>{`<script src="${LISN_WIDGET_SRC}" data-agent="AGENT_ID" async></script>`}</Code>
           </div>
@@ -411,7 +423,8 @@ export default function SkillsPage() {
         ))}
       </div>
       <p className="mt-4 text-sm text-[var(--color-dim)]">
-        From code without a phone system, the v1 stream API is live today for the four models.
+        From code without a phone system, the v1 stream API is live today for the four models, for every account. It is
+        also the way to prototype while you wait for early access.
       </p>
 
       <h3 className="mt-14 text-2xl font-semibold tracking-tight text-[var(--color-fg)]">Which one do I use?</h3>
@@ -500,9 +513,9 @@ export default function SkillsPage() {
           ))}
         </dl>
         <p className="mt-4 text-sm text-[var(--color-muted)]">
-          Options (<code>nf</code>, <code>up</code>: +$0.002 / min each) and current prices:{" "}
-          <a href="/skills.md" className="link-u">/skills.md</a>. New accounts get
-          $20 of credit for 90 days.
+          Options: <code>nf</code> (Upscaler, Ant Flash) and <code>up</code> (Ant Flash), +$0.002 / min each. Current
+          prices come from the API: <code className="break-all">GET https://api.groundstatefoundry.com/v1/models</code>.
+          New accounts get $20 of credit for 90 days.
         </p>
         <p className="mt-6 text-sm text-[var(--color-muted)]">
           <span className="font-semibold text-[var(--color-fg)]">Call Translate, live accent conversion and Lisn:</span>{" "}

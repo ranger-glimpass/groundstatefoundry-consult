@@ -21,7 +21,10 @@ Status of each part:
 | Lisn on the phone (`lisn` over an adapter or a SIP extension) | **EARLY ACCESS**, in staging; not yet run with a live agent |
 
 Early-access parts need your account switched on for them: write to hello@groundstatefoundry.com with the account's
-email and what you want to connect. Tell the user this before you build against an early-access part.
+email and what you want to connect. Tell the user this before you build against an early-access part. Any production
+API key works on the v2 host: the models (`nearfield`, `upscaler`, `antflash-us`, `antflash-ar`) and `echo` are open to
+every account, while `accent`, `translate` and `lisn` sessions are refused with 403 `early_access_required` until the
+account has early access. Meanwhile, or without early access: prototype with the v1 stream API (section 3).
 
 Hosts:
 
@@ -29,9 +32,20 @@ Hosts:
 - v1 model streams (live): `wss://stream.groundstatefoundry.com`
 - v2 sessions, adapters, SIP API (early access, planned host): `wss://edge.groundstatefoundry.com`, `https://edge.groundstatefoundry.com`
 - Client scripts: `https://groundstatefoundry.com/models/skill/gsf_stream.py` (v1),
-  `https://groundstatefoundry.com/skills/gsf_call_test.py` (v2 test call)
+  `https://groundstatefoundry.com/skills/gsf_call_test.py` (v2 test call). Installed as a skill, both are also in
+  `scripts/` next to this file.
 
 One API key works for everything (v1 and v2).
+
+Install this skill (optional: an agent can also just read this file):
+
+- Any agent, with skills.sh (needs Node 22+): `npx skills add Ground-State-Foundry/voice-skill`
+- Claude Code plugin: `/plugin marketplace add Ground-State-Foundry/voice-skill`, then
+  `/plugin install voice-models@ground-state-foundry`
+- Gemini CLI extension: `gemini extensions install https://github.com/Ground-State-Foundry/voice-skill`
+- MCP server (read-only docs: this guide, live models and prices, the client scripts), for any MCP client:
+  `https://api.groundstatefoundry.com/mcp` (Streamable HTTP, no auth). Claude Code:
+  `claude mcp add --transport http ground-state-foundry https://api.groundstatefoundry.com/mcp`
 
 ## 0. Pick the product
 
@@ -46,10 +60,17 @@ One API key works for everything (v1 and v2).
 | `lisn` | the Lisn AI voice agent answers or places the call | `caller` | Lisn's voice |
 | `echo` | for testing the plumbing: returns audio after 100 ms | 1 or 2 | one leg: itself; two legs: the other leg |
 
-Options (all products): `nf` = run Nearfield on the input legs first (default ON for `accent` and `translate`),
-`up` = upscale the output (only useful at 48 kHz). `accent`: `voice` (`us` default, or `ar`). `translate`:
-`original` = `duck` (default, the other's voice at -16 dB under the translation) | `mute` | `full`, `duck_db`
-(default -16). `lisn`: `agent_id` (required).
+Options, per product (anything else is ignored):
+
+| product | options |
+|---|---|
+| `nearfield` | none |
+| `upscaler` | `nf` = run Nearfield on the input first |
+| `antflash-us`, `antflash-ar` | `nf` = run Nearfield on the input first; `up` = Audio Upscaler on the output (48 kHz) |
+| `accent` | `voice` (`us` default, or `ar`); `nf` (default ON); `up` (only with a 48 kHz session format) |
+| `translate` | `nf` (default ON); `original` = `duck` (default, the other's voice at -16 dB under the translation) \| `mute` \| `full`; `duck_db` (default -16) |
+| `lisn` | `agent_id` (required) |
+| `echo` | none needed |
 
 Ant Flash learns the speaker's voice from their first ~3 seconds of speech; until then it passes their own audio
 through.
@@ -122,6 +143,9 @@ Before configuring a platform, always run the test call with product `echo` firs
 
 ## 3. v1 stream API: one model, from code (LIVE)
 
+Live for every account, no early access needed. It is also the way to prototype while you wait for early access:
+the same models, from your own code or a server.
+
 ```bash
 curl -sO https://groundstatefoundry.com/models/skill/gsf_stream.py
 pip install websockets numpy            # scipy optional (better resampling); sounddevice for --mic
@@ -131,11 +155,13 @@ python gsf_stream.py --model antflash-ar --nf --up input.wav output.wav # isolat
 python gsf_stream.py --model nearfield --mic output.wav                 # microphone; Ctrl-C to stop
 ```
 
-Model ids here: `nearfield`, `upscaler`, `antflash-us`, `antflash-ar`. Input: any 16-bit PCM WAV. A file takes as long
+Model ids here: `nearfield`, `upscaler`, `antflash-us`, `antflash-ar`. `--nf` works with `upscaler` and Ant Flash,
+`--up` with Ant Flash only (section 0). Input: any 16-bit PCM WAV. A file takes as long
 as it plays. Protocol, to write your own client: WebSocket `wss://stream.groundstatefoundry.com` with
 `Authorization: Bearer <key>`, JSON text messages:
 
-1. send `{"action":"start","model":"antflash-us","nf":0,"up":0}`
+1. send `{"action":"start","model":"antflash-us","nf":0,"up":0}` (`nf`/`up` as in section 0; ignored where they
+   don't apply)
 2. receive `{"t":"route","worker":"<id>"}` and `{"t":"ready","sr":<output rate>,"algo_ms":<model look-ahead>}`, in
    either order (a cold start sends `{"t":"status",...}` first and takes a few seconds): wait for both
 3. every ~100 ms, in real time: `{"action":"audio","to":"<worker id>","n":<samples sent before>,"pcm":"<base64 int16 LE, 16 kHz mono>"}`
@@ -144,7 +170,8 @@ as it plays. Protocol, to write your own client: WebSocket `wss://stream.grounds
 5. finish: ~1 s of silence, then `{"action":"stop","to":"<worker id>"}`; receive `{"t":"end","reason":...}`
 
 v1 limits: one stream lasts up to 14 minutes (`reason: "max_duration"`; open a new one, the script does this for
-files); a stream with no audio for 20 s ends; billing per minute open or per minute of audio sent, whichever is
+files); a stream that receives no audio for 20 s ends with `reason: "stopped"` (the 20 s count from `ready`, then
+from the last audio received, so send silence to hold a stream open); billing per minute open or per minute of audio sent, whichever is
 more. Errors: 401 bad key, 402 no credit, 403 disabled, 429 too many requests; `stream_limit`, `out_of_credit`,
 `bad_model`, `busy`, `could_not_start`.
 
@@ -165,7 +192,7 @@ client -> BINARY frames: byte 0 = leg index (order of "legs"), then raw audio in
 server -> BINARY frames: byte 0 = index of the leg that should HEAR it; paced in real time
 server -> {"type":"transcript","leg":"customer","to":"agent","text":"..","translation":"..","final":true,"lang":..}   (translate)
 server -> {"type":"status",...}   e.g. {"about":"lang","leg":"customer","lang_detected":"es","confidence":0.99}
-server -> {"type":"error","code":"bad_request"|"auth"|"out_of_credit"|"stream_limit"|"busy"|"internal","msg":".."}
+server -> {"type":"error","code":"bad_request"|"auth"|"early_access_required"|"out_of_credit"|"stream_limit"|"busy"|"internal","msg":".."}
 client -> {"type":"ping","t":<ms>}    server -> {"type":"pong","t":<ms>}
 client -> {"type":"stop"}             server -> {"type":"end","reason":"stopped"|"max_duration"|"out_of_credit"|"error"}
 ```
@@ -174,6 +201,9 @@ client -> {"type":"stop"}             server -> {"type":"end","reason":"stopped"
 - Clients that can't send binary may send `{"type":"audio","leg":"agent","data":"<base64>"}`.
 - A silent or absent leg is fine: a two-leg product works with one leg present.
 - With a call-length token, the start message must carry `"session":"<the id the token was minted for>"`.
+- Refusals: 401 / `auth` = bad key or expired token; 403 / `early_access_required` = `accent`, `translate` or `lisn`
+  without early access (email hello@groundstatefoundry.com; meanwhile, or without early access: prototype with the v1
+  stream API, section 3); 503 or `"edge":"starting"` = the service is starting: retry in a minute.
 
 **Test call (v2, from a terminal):**
 
@@ -187,6 +217,9 @@ python gsf_call_test.py --product echo --legs agent,customer --leg agent in.wav 
 python gsf_call_test.py --product nearfield in.wav out.wav
 python gsf_call_test.py --product translate --legs agent:en,customer:es --leg agent in.wav out.wav
 ```
+
+The script prints a plain reason, not a traceback, when it can't connect, the key is refused (401), the product
+needs early access (403) or the service is starting (503: retry in a minute).
 
 **Verify:** the script prints `ready` with the legs, then each leg that heard audio and for how long. Listen to the
 output: `echo` must sound like the input; `nearfield` the same voice without the background; `translate` the
@@ -338,7 +371,8 @@ Test: a flow with the Voicebot applet and `product=echo`, call its number. Verif
 
 ### 5.6 Asterisk: WebSocket channel (Asterisk 20.16+ / 21.11+ / 22.6+ / 23+)
 
-Status: tested on a real Asterisk 22.12, including 10-minute calls with no drift. Asterisk connects out to us.
+Status: tested in our lab on a real Asterisk 22.12, including 10-minute calls with no drift. Asterisk connects out
+to us.
 
 `websocket_client.conf`:
 ```ini
@@ -365,7 +399,7 @@ Verify: you hear yourself; `core show channels` shows the `WebSocket/gsf` channe
 
 ### 5.7 Asterisk: AudioSocket (any Asterisk 18+)
 
-Status: tested on a real Asterisk 22.12. AudioSocket carries only a UUID, so first bind a UUID to your parameters
+Status: tested in our lab on a real Asterisk 22.12. AudioSocket carries only a UUID, so first bind a UUID to your parameters
 (valid 5 minutes), then connect. Needs `func_curl`, and outbound TCP to port 9092 from your Asterisk.
 
 ```
@@ -384,7 +418,7 @@ hear yourself.
 
 ### 5.8 FreeSWITCH (mod_audio_fork, binary stream mode)
 
-Status: tested on a real FreeSWITCH 1.10.12 with mod_audio_fork, including 10 minutes with no drift. Use
+Status: tested in our lab on a real FreeSWITCH 1.10.12 with mod_audio_fork, including 10 minutes with no drift. Use
 mod_audio_fork (maintained fork: github.com/W1ck3dZA/mod_audio_fork; pin a commit) in **binary stream mode**, which is
 the trailing `true true <rate>`. Its JSON mode and the free mod_audio_stream can't play live audio back (the commercial
 mod_audio_stream can, with `&out=stream_json`). The rate isn't sent in-band, so the URL carries `rate=`.
@@ -405,7 +439,8 @@ Verify: it returns `+OK`; you hear yourself.
 
 ### 5.9 Pipecat
 
-Status: tested in real Pipecat 1.18 pipelines. The `pipecat-gsf` package is shared with early-access accounts.
+Status: tested in our lab, in Pipecat 1.18 pipelines. The `pipecat-gsf` package is shared with early-access
+accounts.
 
 ```python
 from pipecat_gsf import GSFProcessor
@@ -420,6 +455,11 @@ Single-leg products. It fails open (audio passes through) if the service is unre
 output mode it paces the TTS audio to real time and starts a fresh session on an interruption.
 Test: put `product="echo"` in the input processor and talk to the bot. Verify: the bot still hears you (STT
 transcripts look normal), then switch to `nearfield`.
+
+Meanwhile, or without early access: prototype with the v1 stream API (section 3). In Pipecat that is a custom
+`FrameProcessor` of your own (we don't ship one for v1): resample each `InputAudioRawFrame` to 16 kHz, send it as a v1
+`audio` message, and push the `out` pieces (at the `sr` from `ready`) downstream in its place. Open a new v1 stream
+before the 14-minute limit.
 
 ## 6. SIP extension on your PBX (EARLY ACCESS)
 
@@ -466,7 +506,7 @@ Test: register with `"product":"echo","mode":"answer"`, call the extension from 
 yourself. Then `"mode":"middle","options":{"forward_to":"<a second phone>"}` with `echo`: the second phone rings, and
 each phone hears the other. DTMF passes through.
 
-Tested on a real Asterisk 22 PBX: registration, answer and middle mode, PCMU/PCMA/G.722/Opus from the phones, DTMF,
+Tested in our lab on a real Asterisk 22 PBX: registration, answer and middle mode, PCMU/PCMA/G.722/Opus from the phones, DTMF,
 5 concurrent calls, 10-minute calls with 10 ms drift, PBX and service restarts. Known issues: an outbound call can
 show as answered for up to 30 s after the far end hangs up (being fixed; billing stops with the audio). Lisn on the
 phone hasn't been run with a live agent yet, and Lisn can't transfer a SIP call yet.
@@ -497,8 +537,8 @@ the next call.
 ## 7. Lisn, the AI voice agent
 
 - **Website (available today):** one script tag. Lisn talks and chats with visitors, answers from your own business
-  knowledge, and books appointments. Paste `groundstatefoundry.com/skill` into your coding agent to install it, or
-  we set it up with you (hello@groundstatefoundry.com). The tag carries the agent's id:
+  knowledge, and books appointments. Paste `https://my.groundstatefoundry.com/skill` (the Lisn install guide) into
+  your coding agent to install it, or we set it up with you (hello@groundstatefoundry.com). The tag carries the agent's id:
   ```html
   <script src="https://my.groundstatefoundry.com/widget-v2.js" data-agent="AGENT_ID" async></script>
   ```
@@ -511,10 +551,10 @@ the next call.
   model's rate. Each adapter's platform formats are in its section.
 - **Model delay** (reported as `algo_ms` in `ready`): Nearfield ~50 ms, Audio Upscaler ~45 ms, Ant Flash ~0.45 s.
   Network comes on top: the models run in Mumbai.
-- **Added by the route** (measured): adapters on a real Asterisk 15-50 ms; SIP extension about 40 ms; browser
+- **Added by the route** (measured in our lab): adapters on a real Asterisk 15-50 ms; SIP extension about 40 ms; browser
   extension about 75-105 ms.
 - **Call Translate:** the first translated audio of a sentence arrives about 1.5-2 s after the speaker starts (about
-  3 s at the slow end). In tests, 97% of 206 sentences were judged faithful; spoken digits are the most common miss,
+  3 s at the slow end). In our lab tests, 97% of 206 sentences were judged faithful; spoken digits are the most common miss,
   so have people read numbers back.
 - **Always send the agent's language** (`lang` on the `agent` leg). The customer's is detected if you leave it out,
   but nothing can be translated into a language nobody has spoken yet: without both, the agent's greeting reaches the
@@ -526,7 +566,7 @@ the next call.
 - **Stream caps:** each key has a cap on streams at once (`/v1/me`; 2 by default). One session = one stream, whatever
   its legs. Each agent seat on a call is one session, so the cap must cover the number of seats on calls at the same
   time: ask us to raise it. Over the cap: error `stream_limit`.
-- **Long calls:** calls over 15 minutes are supported on v2. Tested: 30-minute Ant Flash sessions with no drift and no
+- **Long calls:** calls over 15 minutes are supported on v2. Tested in our lab: 30-minute Ant Flash sessions with no drift and no
   lost audio, a 15-minute Call Translate call with the same latency at the end as at the start. In early access one
   session lasts up to 60 minutes (`reason: "max_duration"`). v1 streams end at 14 minutes.
 - **Billing:** per minute, from the same credit as v1. At zero credit the session ends with `out_of_credit`.
@@ -535,8 +575,9 @@ the next call.
 
 ## 9. Prices and more credit
 
-Live model prices, per minute of audio: `curl https://api.groundstatefoundry.com/v1/models` (Ant Flash $0.009,
-Audio Upscaler $0.004, Nearfield $0.003; `nf` and `up` +$0.002 each). Live accent conversion, Call Translate and Lisn
+Prices come from the API: `curl https://api.groundstatefoundry.com/v1/models` lists each model, its options and
+their prices per minute of audio; that answer is the source of truth. At the time of writing: Ant Flash $0.009,
+Audio Upscaler $0.004, Nearfield $0.003; `nf` (Upscaler, Ant Flash) and `up` (Ant Flash) +$0.002 each. Live accent conversion, Call Translate and Lisn
 have no published price: contact hello@groundstatefoundry.com.
 
 ```bash
