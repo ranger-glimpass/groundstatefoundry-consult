@@ -17,7 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/models/audio-upscaler", priority: 0.8, changeFrequency: "monthly" as const },
     { path: "/models/ant-flash", priority: 0.8, changeFrequency: "monthly" as const },
     { path: "/models/live", priority: 0.7, changeFrequency: "monthly" as const },
-    { path: "/models/skill", priority: 0.8, changeFrequency: "monthly" as const },
+    { path: "/skills", priority: 0.9, changeFrequency: "monthly" as const },
     { path: "/playground", priority: 0.8, changeFrequency: "monthly" as const },
     ...SCENARIOS.map((x) => ({ path: `/playground/${x.id}`, priority: 0.7, changeFrequency: "monthly" as const })),
     { path: "/research", priority: 0.9, changeFrequency: "weekly" as const },

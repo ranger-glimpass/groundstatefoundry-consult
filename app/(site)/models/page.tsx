@@ -30,7 +30,7 @@ export default function ModelsPage() {
           <span className="btn btn-primary shrink-0">Open the live demo →</span>
         </Link>
         <Link
-          href="/models/skill"
+          href="/skills"
           className="card group -mt-8 mb-14 flex flex-col items-start justify-between gap-4 p-7 sm:flex-row sm:items-center sm:p-9"
         >
           <div>

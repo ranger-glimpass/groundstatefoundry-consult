@@ -500,7 +500,8 @@ export default function SkillsPage() {
           ))}
         </dl>
         <p className="mt-4 text-sm text-[var(--color-muted)]">
-          Options and current prices: <Link href="/models/skill" className="link-u">model API</Link>. New accounts get
+          Options (<code>nf</code>, <code>up</code>: +$0.002 / min each) and current prices:{" "}
+          <a href="/skills.md" className="link-u">/skills.md</a>. New accounts get
           $20 of credit for 90 days.
         </p>
         <p className="mt-6 text-sm text-[var(--color-muted)]">

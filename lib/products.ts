@@ -237,9 +237,9 @@ export const LIVE_DEMO_ON = false;
  *  Backend: nearfield-v11/live_demo/realtime (deploy.py). */
 export const LIVE_WS = "wss://stream.groundstatefoundry.com";
 
-/** The line people paste into their AI agent to start using the model API (see /models/skill). */
+/** The line people paste into their AI agent to start using the model API (see /skills). */
 export const AGENT_PROMPT =
-  "Read https://groundstatefoundry.com/models/skill.md and set me up with Ground State Foundry's voice models.";
+  "Read https://groundstatefoundry.com/skills.md and set me up with Ground State Foundry's voice models.";
 
 /** Published API prices, USD per minute of audio streamed (source of truth: gsf-api gsfcore/models.json). */
 export const API_PRICES: { name: string; price: string }[] = [

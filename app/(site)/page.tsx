@@ -148,7 +148,7 @@ export default function Home() {
             ))}
           </dl>
           <p className="mt-6 text-sm">
-            <Link href="/models/skill" className="link-u">Read the instructions yourself →</Link>
+            <Link href="/skills" className="link-u">Read the instructions yourself →</Link>
           </p>
         </div>
       </Container>
