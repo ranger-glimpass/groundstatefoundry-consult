@@ -3,16 +3,6 @@ name: ground-state-foundry-voice
 description: Connect Ground State Foundry's real-time voice products to any phone system or app. Nearfield (keep only the caller's voice), Audio Upscaler (phone audio to 48 kHz), Ant Flash (Indian English accent to American or Arabic-accented English, same voice), live accent conversion on calls, Call Translate (speech-to-speech translation between agent and customer, 70+ languages) and the Lisn AI voice agent. Covers sign-up and API keys, picking a connection method (WebSocket, platform adapters for Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk, FreeSWITCH and Pipecat, a SIP extension on your PBX, or a browser extension for web-based contact centres), copy-paste configuration, a test call and checking audio both ways.
 ---
 
-<!--
-REVIEWER NOTE (remove before publishing):
-- Everything marked EARLY ACCESS is not in production yet. It runs in staging today.
-- wss://edge.groundstatefoundry.com and https://edge.groundstatefoundry.com are the PLANNED production host for the
-  v2 session protocol, the platform adapters, the SIP extension API and the browser extension. That host does not
-  exist yet.
-- LIVE today: the v1 stream API (https://api.groundstatefoundry.com, wss://stream.groundstatefoundry.com) and the
-  four models (Nearfield, Audio Upscaler, Ant Flash US, Ant Flash Arabic).
-- No prices exist for accent, translate or lisn sessions. Do not add any.
--->
 
 # Ground State Foundry voice products
 
@@ -106,7 +96,7 @@ Ask the user these questions in order and stop at the first match.
    protocol, section 4.
 3. **Is it phone calls? Who owns the phone system?**
    - **Agents work in a web-based contact centre (the softphone runs in Chrome) and you can't change its media path**
-     → browser extension, section 6.
+     → browser extension, section 6b.
    - **A programmable voice platform you control by API or XML**: Twilio, Telnyx, Plivo, Vonage, Exotel → that
      platform's adapter, section 5.
    - **Your own PBX**:
