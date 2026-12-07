@@ -79,15 +79,40 @@ through.
 
 ## 1. Sign up and get a key (live)
 
+Sign-up is by email link, like a device login: you start it, the user clicks a link in an email, and you collect
+the key by polling. You never see or need a code.
+
+1. Ask the user for their email (a work or personal address; temporary-mailbox domains are refused), then:
+
 ```bash
 curl -s -X POST https://api.groundstatefoundry.com/v1/signup -H 'content-type: application/json' -d '{"email":"you@company.com"}'
-# a 6-digit code arrives by email (valid 15 minutes); ask the user for it
-curl -s -X POST https://api.groundstatefoundry.com/v1/signup/verify -H 'content-type: application/json' -d '{"email":"you@company.com","code":"123456"}'
+# -> {"signup_id": "su_...", "poll_url": "https://api.groundstatefoundry.com/v1/signup/su_...", "next": "..."}
 ```
+
+2. Tell the user: "Open the email from Ground State Foundry and click **Confirm and get my key**. The link works
+   once, for 15 minutes." The link opens a page on groundstatefoundry.com that runs a short automatic browser check
+   (a second or two, nothing to click) and then creates the account and key.
+3. Right away, poll `poll_url` every 3 seconds until it returns the key (stop after 15 minutes):
+
+```bash
+while :; do
+  r=$(curl -s https://api.groundstatefoundry.com/v1/signup/su_...)                      # the poll_url from step 1
+  case "$r" in *api_key*) echo "$r"; break;; *'"pending"'*) sleep 3;; *) echo "$r"; break;; esac
+done
+```
+
+`{"status":"pending"}` means the user has not clicked yet: keep polling. The key is handed out **once**: to you, as
+long as you are polling when the user clicks; if nobody is polling (for example the user signed up from a terminal and
+walked away), the confirmation page shows it to the user instead, and your poll then answers
+`410 already_collected` with `"to": "page"`: ask the user to paste the key. `404 expired`: the link was not
+clicked within 15 minutes; start again. Other errors (`too_many_from_network`, `too_many`, `disabled`) come with a
+message to show the user.
 
 The reply has `api_key` (starts with `gsf_`). It is shown once: store it as `GSF_API_KEY` in the user's environment
 or secret store, never in code, config committed to git, or chat logs. Signing up again with the same email gives a
-new key and revokes the old one. New accounts get $20 of credit, valid 90 days.
+new key and revokes the old one. New accounts get $20 of credit, valid 90 days. Starter credit is released
+gradually: $2 at once, then $2 more each day, all of it after a week (`/v1/me` shows `locked_usd`; bought credit is
+never limited). Sign-ups from cloud or hosting networks wait 24 hours before the first release.
 
 ```bash
 curl -s https://api.groundstatefoundry.com/v1/me    -H "Authorization: Bearer $GSF_API_KEY"   # balance, credit expiry, stream cap, streams running

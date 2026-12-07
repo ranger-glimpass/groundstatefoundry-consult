@@ -309,8 +309,8 @@ export default function SkillsPage() {
       {/* ───────────── INSTALL ───────────── */}
       <H2 id="install" label="install">Install the skill</H2>
       <p className="mt-4 max-w-2xl leading-relaxed text-[var(--color-muted)]">
-        Or skip the install and paste the line above. Sign-up happens in the terminal: your email, a code, and an API key
-        with $20 of credit for 90 days.
+        Or skip the install and paste the line above. Sign-up starts in the terminal: your agent asks for your email, you
+        click the link we send, and the agent picks up an API key with $20 of credit for 90 days.
       </p>
       <div className="mt-8 grid gap-5 md:grid-cols-2">
         {INSTALL.map((x) => (
