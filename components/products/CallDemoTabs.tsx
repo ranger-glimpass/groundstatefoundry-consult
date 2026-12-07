@@ -1,48 +1,70 @@
 "use client";
 
 import { useState } from "react";
+import demos from "@/lib/callDemos.json";
 
-const CALLS = [
-  { id: "es", label: "English – Spanish" },
-  { id: "pt-BR", label: "English – Portuguese" },
-  { id: "ar", label: "English – Arabic" },
-  { id: "hi-ar", label: "Hindi – Arabic" },
-  { id: "kn-ar", label: "Kannada – Arabic" },
-];
+type Agent = { code: string; name: string; id: string };
+type Tab = { code: string; name: string; agents: Agent[] };
+const TABS = demos.tabs as Tab[];
 
-/** The demo call videos, one per language pair, behind tabs. */
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      role="tab"
+      aria-selected={on}
+      onClick={onClick}
+      className={`rounded-full border px-3.5 py-1.5 text-sm transition-colors ${
+        on
+          ? "border-[var(--color-neon)] text-[var(--color-fg)]"
+          : "border-[var(--color-border-bright)] text-[var(--color-muted)] hover:text-[var(--color-fg)]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * Demo calls: pick the customer's language, then the agent's. Each customer language offers the agent languages
+ * support teams most often lack for it. Videos stream from the media CDN, not the site.
+ */
 export function CallDemoTabs() {
-  const [cur, setCur] = useState(CALLS[0].id);
+  const [cu, setCu] = useState(TABS[0].code);
+  const tab = TABS.find((t) => t.code === cu) ?? TABS[0];
+  const [ag, setAg] = useState<Record<string, string>>({});
+  const agent = tab.agents.find((a) => a.code === ag[tab.code]) ?? tab.agents[0];
   return (
     <div className="mt-8">
-      <div role="tablist" aria-label="Language pair" className="flex flex-wrap gap-2">
-        {CALLS.map((c) => (
-          <button
-            key={c.id}
-            role="tab"
-            aria-selected={cur === c.id}
-            onClick={() => setCur(c.id)}
-            className={`rounded-full border px-4 py-2 text-sm transition-colors ${
-              cur === c.id
-                ? "border-[var(--color-neon)] text-[var(--color-fg)]"
-                : "border-[var(--color-border-bright)] text-[var(--color-muted)] hover:text-[var(--color-fg)]"
-            }`}
-          >
-            {c.label}
-          </button>
+      <p className="mono-label">The customer speaks</p>
+      <div role="tablist" aria-label="Customer's language" className="mt-3 flex flex-wrap gap-2">
+        {TABS.map((t) => (
+          <Chip key={t.code} on={t.code === tab.code} onClick={() => setCu(t.code)}>
+            {t.name}
+          </Chip>
         ))}
       </div>
-      <div className="card mt-4 overflow-hidden p-0">
+      <p className="mono-label mt-6">The agent speaks</p>
+      <div role="tablist" aria-label="Agent's language" className="mt-3 flex flex-wrap gap-2">
+        {tab.agents.map((a) => (
+          <Chip key={a.id} on={a.id === agent.id} onClick={() => setAg({ ...ag, [tab.code]: a.code })}>
+            {a.name}
+          </Chip>
+        ))}
+      </div>
+      <div className="card mt-6 overflow-hidden p-0">
         <video
-          key={cur}
-          src={`/products/call-translate/${cur}.mp4`}
-          poster={`/products/call-translate/${cur}.jpg`}
+          key={agent.id}
+          src={`${demos.base}${agent.id}.mp4`}
+          poster={`${demos.base}${agent.id}.jpg`}
           controls
           playsInline
-          preload="metadata"
+          preload="none"
           className="block aspect-video w-full bg-black"
         />
       </div>
+      <p className="mt-3 text-sm text-[var(--color-muted)]">
+        {agent.name}-speaking agent, {tab.name}-speaking customer.
+      </p>
     </div>
   );
 }

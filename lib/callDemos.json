@@ -1,0 +1,408 @@
+{
+ "base": "https://d2s0ujoqeagaq5.cloudfront.net/call-translate/",
+ "tabs": [
+  {
+   "code": "es",
+   "name": "Spanish",
+   "agents": [
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__es"
+    },
+    {
+     "code": "pt-BR",
+     "name": "Portuguese",
+     "id": "pt-BR__es"
+    },
+    {
+     "code": "fil",
+     "name": "Filipino",
+     "id": "fil__es"
+    }
+   ]
+  },
+  {
+   "code": "en",
+   "name": "English",
+   "agents": [
+    {
+     "code": "es",
+     "name": "Spanish",
+     "id": "es__en"
+    },
+    {
+     "code": "pt-BR",
+     "name": "Portuguese",
+     "id": "pt-BR__en"
+    },
+    {
+     "code": "hi",
+     "name": "Hindi",
+     "id": "hi__en"
+    }
+   ]
+  },
+  {
+   "code": "ar",
+   "name": "Arabic",
+   "agents": [
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__ar"
+    },
+    {
+     "code": "hi",
+     "name": "Hindi",
+     "id": "hi__ar"
+    },
+    {
+     "code": "ur",
+     "name": "Urdu",
+     "id": "ur__ar"
+    },
+    {
+     "code": "ml",
+     "name": "Malayalam",
+     "id": "ml__ar"
+    },
+    {
+     "code": "bn",
+     "name": "Bengali",
+     "id": "bn__ar"
+    },
+    {
+     "code": "kn",
+     "name": "Kannada",
+     "id": "kn__ar"
+    },
+    {
+     "code": "fil",
+     "name": "Filipino",
+     "id": "fil__ar"
+    },
+    {
+     "code": "de",
+     "name": "German",
+     "id": "de__ar"
+    }
+   ]
+  },
+  {
+   "code": "hi",
+   "name": "Hindi",
+   "agents": [
+    {
+     "code": "ta",
+     "name": "Tamil",
+     "id": "ta__hi"
+    },
+    {
+     "code": "te",
+     "name": "Telugu",
+     "id": "te__hi"
+    },
+    {
+     "code": "kn",
+     "name": "Kannada",
+     "id": "kn__hi"
+    },
+    {
+     "code": "ml",
+     "name": "Malayalam",
+     "id": "ml__hi"
+    },
+    {
+     "code": "bn",
+     "name": "Bengali",
+     "id": "bn__hi"
+    },
+    {
+     "code": "ar",
+     "name": "Arabic",
+     "id": "ar__hi"
+    }
+   ]
+  },
+  {
+   "code": "ta",
+   "name": "Tamil",
+   "agents": [
+    {
+     "code": "hi",
+     "name": "Hindi",
+     "id": "hi__ta"
+    },
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__ta"
+    }
+   ]
+  },
+  {
+   "code": "te",
+   "name": "Telugu",
+   "agents": [
+    {
+     "code": "hi",
+     "name": "Hindi",
+     "id": "hi__te"
+    },
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__te"
+    }
+   ]
+  },
+  {
+   "code": "kn",
+   "name": "Kannada",
+   "agents": [
+    {
+     "code": "hi",
+     "name": "Hindi",
+     "id": "hi__kn"
+    },
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__kn"
+    }
+   ]
+  },
+  {
+   "code": "ml",
+   "name": "Malayalam",
+   "agents": [
+    {
+     "code": "hi",
+     "name": "Hindi",
+     "id": "hi__ml"
+    },
+    {
+     "code": "ar",
+     "name": "Arabic",
+     "id": "ar__ml"
+    }
+   ]
+  },
+  {
+   "code": "bn",
+   "name": "Bengali",
+   "agents": [
+    {
+     "code": "hi",
+     "name": "Hindi",
+     "id": "hi__bn"
+    },
+    {
+     "code": "ar",
+     "name": "Arabic",
+     "id": "ar__bn"
+    }
+   ]
+  },
+  {
+   "code": "ur",
+   "name": "Urdu",
+   "agents": [
+    {
+     "code": "ar",
+     "name": "Arabic",
+     "id": "ar__ur"
+    },
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__ur"
+    }
+   ]
+  },
+  {
+   "code": "fil",
+   "name": "Filipino",
+   "agents": [
+    {
+     "code": "ar",
+     "name": "Arabic",
+     "id": "ar__fil"
+    }
+   ]
+  },
+  {
+   "code": "ne",
+   "name": "Nepali",
+   "agents": [
+    {
+     "code": "ar",
+     "name": "Arabic",
+     "id": "ar__ne"
+    }
+   ]
+  },
+  {
+   "code": "pt-BR",
+   "name": "Portuguese",
+   "agents": [
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__pt-BR"
+    },
+    {
+     "code": "es",
+     "name": "Spanish",
+     "id": "es__pt-BR"
+    }
+   ]
+  },
+  {
+   "code": "de",
+   "name": "German",
+   "agents": [
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__de"
+    },
+    {
+     "code": "pl",
+     "name": "Polish",
+     "id": "pl__de"
+    },
+    {
+     "code": "pt-BR",
+     "name": "Portuguese",
+     "id": "pt-BR__de"
+    }
+   ]
+  },
+  {
+   "code": "fr",
+   "name": "French",
+   "agents": [
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__fr"
+    },
+    {
+     "code": "de",
+     "name": "German",
+     "id": "de__fr"
+    },
+    {
+     "code": "nl",
+     "name": "Dutch",
+     "id": "nl__fr"
+    }
+   ]
+  },
+  {
+   "code": "nl",
+   "name": "Dutch",
+   "agents": [
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__nl"
+    },
+    {
+     "code": "fr",
+     "name": "French",
+     "id": "fr__nl"
+    }
+   ]
+  },
+  {
+   "code": "tr",
+   "name": "Turkish",
+   "agents": [
+    {
+     "code": "de",
+     "name": "German",
+     "id": "de__tr"
+    }
+   ]
+  },
+  {
+   "code": "uk",
+   "name": "Ukrainian",
+   "agents": [
+    {
+     "code": "de",
+     "name": "German",
+     "id": "de__uk"
+    },
+    {
+     "code": "pl",
+     "name": "Polish",
+     "id": "pl__uk"
+    }
+   ]
+  },
+  {
+   "code": "ja",
+   "name": "Japanese",
+   "agents": [
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__ja"
+    },
+    {
+     "code": "zh-CN",
+     "name": "Chinese",
+     "id": "zh-CN__ja"
+    }
+   ]
+  },
+  {
+   "code": "ko",
+   "name": "Korean",
+   "agents": [
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__ko"
+    }
+   ]
+  },
+  {
+   "code": "zh-CN",
+   "name": "Chinese",
+   "agents": [
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__zh-CN"
+    }
+   ]
+  },
+  {
+   "code": "vi",
+   "name": "Vietnamese",
+   "agents": [
+    {
+     "code": "en",
+     "name": "English",
+     "id": "en__vi"
+    }
+   ]
+  },
+  {
+   "code": "uz",
+   "name": "Uzbek",
+   "agents": [
+    {
+     "code": "ru",
+     "name": "Russian",
+     "id": "ru__uz"
+    }
+   ]
+  }
+ ]
+}

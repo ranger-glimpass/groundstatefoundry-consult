@@ -44,16 +44,17 @@ export default function CallTranslatePage() {
 
       <Container className="py-16">
         <div id="demo" className="scroll-mt-24">
-          <h2 className="text-3xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-4xl">A support call, in five language pairs</h2>
+          <h2 className="text-3xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-4xl">Hear a support call in your languages</h2>
           <p className="mt-4 max-w-2xl leading-relaxed text-[var(--color-muted)]">
-            Four lanes: what each person says, and what the other person hears. Watch the speaker&apos;s own
-            voice fade when the translation starts. Turn the sound on.
+            Pick the language your customers speak, then the one your agents speak. For each customer language we
+            picked the agent languages support teams most often lack. Four lanes: what each person says, and what
+            the other person hears. Watch the speaker&apos;s own voice fade when the translation starts. Turn the
+            sound on.
           </p>
           <CallDemoTabs />
           <p className="mt-3 text-xs leading-relaxed text-[var(--color-dim)]">
-            A simulated call. The delays on screen are the ones we measured: across the five calls, the first translated
-            word usually arrived 1.6 to 1.9 s after the speaker started, and now and then 3 to 4 s, when it waited for
-            the end of a short phrase.
+            A simulated call. Every delay on screen is as measured. On all 53 calls the translated audio started
+            1.4 to 1.8 s after the speaker did; the first word, which the badge counts, sometimes comes a moment later.
           </p>
         </div>
       </Container>
