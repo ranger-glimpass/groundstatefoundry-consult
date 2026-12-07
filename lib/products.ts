@@ -246,7 +246,6 @@ export const AGENT_PROMPT =
 export const CALL_TRANSLATE_PRICE = {
   perDirection: "$0.04",   // per minute, per direction
   twoWay: "$0.08",         // per minute, a normal agent <-> customer call
-  nf: "$0.004",            // per minute, Nearfield on both legs
   creditMinutes: 250,      // two-way minutes the $20 sign-up credit covers
 } as const;
 

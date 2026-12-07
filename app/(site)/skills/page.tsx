@@ -541,8 +541,8 @@ export default function SkillsPage() {
         <p className="mt-3 text-sm text-[var(--color-muted)]">
           <span className="tabular-nums text-[var(--color-fg)]">{CT.perDirection}</span> per minute per direction: a
           normal two-way call (agent ↔ customer) is{" "}
-          <span className="tabular-nums text-[var(--color-fg)]">{CT.twoWay} / min</span>. Optional <code>nf</code>{" "}
-          (Nearfield on both legs) adds {CT.nf} / min. Billed for call time while the session is open, not only speech
+          <span className="tabular-nums text-[var(--color-fg)]">{CT.twoWay} / min</span>, flat. Nearfield on both legs is
+          included, on by default. Billed for call time while the session is open, not only speech
           time. The $20 sign-up credit covers about {CT.creditMinutes} minutes of two-way calls. Raw translation models
           elsewhere cost about $0.034–0.037 per minute for one direction, without the phone integration. One-way
           translation on request.

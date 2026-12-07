@@ -70,7 +70,7 @@ Options, per product (anything else is ignored):
 | `upscaler` | `nf` = run Nearfield on the input first |
 | `antflash-us`, `antflash-ar` | `nf` = run Nearfield on the input first; `up` = Audio Upscaler on the output (48 kHz) |
 | `accent` | `voice` (`us` default, or `ar`); `nf` (default ON); `up` (only with a 48 kHz session format) |
-| `translate` | `nf` (default ON); `original` = `duck` (default, the other's voice at -16 dB under the translation) \| `mute` \| `full`; `duck_db` (default -16) |
+| `translate` | `nf` (default ON, included in the price); `original` = `duck` (default, the other's voice at -16 dB under the translation) \| `mute` \| `full`; `duck_db` (default -16) |
 | `lisn` | `agent_id` (required) |
 | `echo` | none needed |
 
@@ -614,7 +614,7 @@ prices apply on v1 and v2; `echo` (v2) is $0.001 per minute. The same answer's `
 products' prices.
 
 **Call Translate:** $0.04 per minute per direction, so a normal two-way call (agent ↔ customer) is **$0.08 per
-minute**; `nf` (Nearfield on both legs) adds $0.004 per minute. Billed for call time while the session is open, not
+minute**, flat. Nearfield on both legs is included: on by default, no surcharge. Billed for call time while the session is open, not
 only speech time. The $20 sign-up credit covers about 250 minutes of two-way calls. One-way translation (only one
 direction billed) is on request: hello@groundstatefoundry.com.
 
