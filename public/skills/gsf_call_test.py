@@ -82,7 +82,7 @@ def hint(code="", msg="", status=None):
     if status in (403, 4403) or code in ("early_access_required", "forbidden", "disabled"):
         if code == "disabled": return f"this account is switched off: write to {EMAIL}."
         return (f"product '{a.product}' needs early access on this account: write to {EMAIL} with the account's email. "
-                f"The models (nearfield, upscaler, antflash-us, antflash-ar) and echo work without it: prototype with "
+                f"The models (nearfield, upscaler, antflash-us, antflash-ar), translate and echo work without it: prototype with "
                 f"those meanwhile.")
     if status in (502, 503, 504) or code in ("starting", "unavailable") or "starting" in msg:
         return "the service is starting: retry in a minute."

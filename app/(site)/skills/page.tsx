@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Container } from "@/components/ui";
 import CopyLine from "@/components/models/CopyLine";
-import { API_PRICES, LISN_WIDGET_SRC } from "@/lib/products";
+import { API_PRICES, CALL_TRANSLATE_PRICE as CT, LISN_WIDGET_SRC } from "@/lib/products";
 import { SITE } from "@/lib/site";
 
 /* The host for the early-access parts (v2 sessions, adapters, SIP extension, browser extension).
@@ -68,10 +68,10 @@ const CALL_PRODUCTS: { name: string; id: string; href?: string; s: Status; badge
     name: "Call Translate",
     id: "translate",
     href: "/products/call-translate",
-    s: "early",
+    s: "live",
     does: "Agent and customer each speak their own language, in more than 70 languages.",
     hears: "Each side hears the other's own voice, turned down, under the translation into their language.",
-    opts: "nf (default on), original: duck | mute | full, duck_db (default -16)",
+    opts: `nf (default on), original: duck | mute | full, duck_db (default -16). ${CT.twoWay} / min for a two-way call`,
   },
   {
     name: "Live accent conversion",
@@ -298,11 +298,11 @@ export default function SkillsPage() {
         <span className="flex items-center gap-2"><Badge s="request" /> not self-serve: set up with us</span>
       </div>
       <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[var(--color-muted)]">
-        Any production API key works on the v2 host: the models and <code>echo</code> over <code>/v2/stream</code> and every
-        WebSocket platform adapter are live for every account. <code>accent</code>, <code>translate</code> and{" "}
-        <code>lisn</code> are refused with <code>early_access_required</code> until we switch your account on (write to{" "}
+        Any production API key works on the v2 host: the models, Call Translate (<code>translate</code>) and{" "}
+        <code>echo</code> over <code>/v2/stream</code> and every WebSocket platform adapter are live for every account.{" "}
+        <code>accent</code> and <code>lisn</code> are refused with <code>early_access_required</code> until we switch your account on (write to{" "}
         <a href={`mailto:${SITE.email}`} className="link-u">{SITE.email}</a>). Meanwhile, or without early access:
-        prototype with the models over v2 or the v1 stream API (sections 3 and 4 of{" "}
+        prototype with the models or Call Translate over v2, or the v1 stream API (sections 3 and 4 of{" "}
         <a className="link-u" href="/skills.md">/skills.md</a>).
       </p>
 
@@ -355,7 +355,6 @@ export default function SkillsPage() {
 
       <div className="mt-12 flex flex-wrap items-center gap-3">
         <h3 className="text-xl font-semibold text-[var(--color-fg)]">In-call products</h3>
-        <Badge s="early" />
       </div>
       <p className="mt-2 max-w-2xl text-sm text-[var(--color-muted)]">
         Two legs, agent and customer. We sit between them, so each hears something different.
@@ -369,7 +368,10 @@ export default function SkillsPage() {
               ) : (
                 <span className="text-lg font-semibold text-[var(--color-fg)]">{p.name}</span>
               )}
-              <code className="text-xs text-[var(--color-dim)]">{p.id}</code>
+              <span className="flex items-center gap-3">
+                <code className="text-xs text-[var(--color-dim)]">{p.id}</code>
+                <Badge s={p.s} />
+              </span>
             </div>
             <p className="mt-2 text-sm leading-relaxed text-[var(--color-fg)]">{p.does}</p>
             <p className="mt-2 text-sm leading-relaxed text-[var(--color-muted)]">{p.hears}</p>
@@ -532,8 +534,21 @@ export default function SkillsPage() {
           prices come from the API: <code className="break-all">GET https://api.groundstatefoundry.com/v1/models</code>.
           New accounts get $20 of credit for 90 days.
         </p>
+        <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-[var(--color-border)] pt-6">
+          <p className="text-sm font-semibold text-[var(--color-fg)]">Call Translate</p>
+          <Badge s="live" />
+        </div>
+        <p className="mt-3 text-sm text-[var(--color-muted)]">
+          <span className="tabular-nums text-[var(--color-fg)]">{CT.perDirection}</span> per minute per direction: a
+          normal two-way call (agent ↔ customer) is{" "}
+          <span className="tabular-nums text-[var(--color-fg)]">{CT.twoWay} / min</span>. Optional <code>nf</code>{" "}
+          (Nearfield on both legs) adds {CT.nf} / min. Billed for call time while the session is open, not only speech
+          time. The $20 sign-up credit covers about {CT.creditMinutes} minutes of two-way calls. Raw translation models
+          elsewhere cost about $0.034–0.037 per minute for one direction, without the phone integration. One-way
+          translation on request.
+        </p>
         <p className="mt-6 text-sm text-[var(--color-muted)]">
-          <span className="font-semibold text-[var(--color-fg)]">Call Translate, live accent conversion and Lisn:</span>{" "}
+          <span className="font-semibold text-[var(--color-fg)]">Live accent conversion and Lisn:</span>{" "}
           no published price yet.{" "}
           <Link href="/contact" className="link-u">Contact us</Link> or write to{" "}
           <a href={`mailto:${SITE.email}`} className="link-u">{SITE.email}</a>.

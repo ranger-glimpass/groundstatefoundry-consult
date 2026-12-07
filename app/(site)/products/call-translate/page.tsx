@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Container } from "@/components/ui";
-import { TRANSLATE_LANGUAGES } from "@/lib/products";
+import { CALL_TRANSLATE_PRICE as CT, TRANSLATE_LANGUAGES } from "@/lib/products";
 import { CallDemoTabs } from "@/components/products/CallDemoTabs";
 
 export const metadata: Metadata = {
@@ -25,7 +25,7 @@ export default function CallTranslatePage() {
         <Container>
           <div className="flex flex-wrap items-center gap-3">
             <p className="mono-label">product</p>
-            <span className="tag">Early access</span>
+            <span className="tag tag-neon">Live</span>
           </div>
           <h1 className="mt-5 max-w-3xl text-balance text-4xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-5xl">
             Every support agent speaks every customer&apos;s language.
@@ -35,8 +35,15 @@ export default function CallTranslatePage() {
             them, live, into the other&apos;s language. Your team keeps working in the language they
             know best, and customers are helped in theirs, in more than 70 languages.
           </p>
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[var(--color-muted)]">
+            <span className="font-semibold text-[var(--color-fg)]">{CT.twoWay} per minute</span> for a normal two-way
+            call ({CT.perDirection} per minute per direction), billed for call time; new accounts get $20 of credit,
+            about {CT.creditMinutes} minutes. Connect it to Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk, FreeSWITCH or
+            your own code with <Link href="/skills" className="link-u">/skills</Link>: hand that page to your AI coding
+            agent. One-way translation on request.
+          </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/contact" className="btn btn-primary">Request early access →</Link>
+            <Link href="/skills" className="btn btn-primary">Connect it to your phone system →</Link>
             <a href="#demo" className="btn btn-ghost">Watch a call</a>
           </div>
         </Container>
@@ -99,10 +106,14 @@ export default function CallTranslatePage() {
             Hire for skill, not for language.
           </h2>
           <p className="mx-auto mt-4 max-w-md text-[var(--color-muted)]">
-            We are setting Call Translate up with a small group of support teams. Tell us your phone system
-            and the languages your customers speak.
+            Call Translate is live for every account at {CT.twoWay} per minute for a two-way call. Give{" "}
+            <Link href="/skills" className="link-u">/skills</Link> to your coding agent to connect it, or tell us your
+            phone system and we set it up with you.
           </p>
-          <Link href="/contact" className="btn btn-primary mt-8">Request early access →</Link>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link href="/skills" className="btn btn-primary">Connect it →</Link>
+            <Link href="/contact" className="btn btn-ghost">Talk to us</Link>
+          </div>
         </div>
       </Container>
     </>

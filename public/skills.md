@@ -16,15 +16,15 @@ Status of each part:
 |---|---|
 | Models: Nearfield, Audio Upscaler, Ant Flash US, Ant Flash Arabic, over the v1 stream API | **LIVE** |
 | v2 session protocol (`/v2/stream`, `/v2/tokens`) with the models and `echo` | **LIVE** |
+| Call Translate (`translate`), two-way, on v2 and the WebSocket adapters | **LIVE** ($0.04 per minute per direction) |
 | WebSocket platform adapters: Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk WebSocket channel, FreeSWITCH mod_audio_fork; Pipecat over v2 | **LIVE** |
-| Live accent conversion on calls (`accent`), Call Translate (`translate`), Lisn on the phone (`lisn`) | **EARLY ACCESS** |
-| Asterisk AudioSocket, SIP extension (`/v2/sip/*`, `/v2/calls`), browser extension | **ON REQUEST** (email us) |
+| Live accent conversion on calls (`accent`), Lisn on the phone (`lisn`) | **EARLY ACCESS** |
+| Asterisk AudioSocket, SIP extension (`/v2/sip/*`, `/v2/calls`), browser extension, one-way Call Translate | **ON REQUEST** (email us) |
 | Lisn on your website (script tag) | early access, available today |
 
-Live parts work on any production API key, no request needed. **Early access** products (`accent`, `translate`,
-`lisn`) are refused with `early_access_required` until the account is switched on: write to
+Live parts work on any production API key, no request needed. **Early access** products (`accent`, `lisn`) are refused with `early_access_required` until the account is switched on: write to
 hello@groundstatefoundry.com with the account's email and what you want to connect. Meanwhile, or without early
-access: prototype with the models over v2 (section 4) or the v1 stream API (section 3). **On request** routes are not
+access: prototype with the models or Call Translate over v2 (section 4), or the v1 stream API (section 3). **On request** routes are not
 self-serve: they are set up with us, so write to hello@groundstatefoundry.com before building against them. Tell the
 user all this before you build against anything not marked LIVE.
 
@@ -187,11 +187,11 @@ from the last audio received, so send silence to hold a stream open); billing pe
 more. Errors: 401 bad key, 402 no credit, 403 disabled, 429 too many requests; `stream_limit`, `out_of_credit`,
 `bad_model`, `busy`, `could_not_start`.
 
-## 4. v2 session protocol (LIVE for the models and `echo`; `accent`, `translate`, `lisn`: EARLY ACCESS)
+## 4. v2 session protocol (LIVE for the models, `translate` and `echo`; `accent`, `lisn`: EARLY ACCESS)
 
 Every adapter and route runs on this. Use it directly from your own code, a voice-AI pipeline or a mobile backend.
 Any production key works. Products open to every account: `nearfield`, `upscaler`, `antflash-us`, `antflash-ar`,
-`echo`. First read "The v2 host scales to zero" in section 1.
+`translate`, `echo`. First read "The v2 host scales to zero" in section 1.
 
 `wss://edge.groundstatefoundry.com/v2/stream`, auth: header `Authorization: Bearer <key>`, or `?token=<gst_...>`.
 
@@ -216,7 +216,7 @@ client -> {"type":"stop"}             server -> {"type":"end","reason":"stopped"
 - With a call-length token, the start message must carry `"session":"<the id the token was minted for>"`.
 - **How refusals arrive.** Once the WebSocket is open, errors are not HTTP statuses: the server sends
   `{"type":"error","code":..,"msg":..}` and then closes the socket. The close code says why: **4401** = `auth` (bad
-  key, or an expired or wrong token); **4403** = `early_access_required` (`accent`, `translate` or `lisn` on an
+  key, or an expired or wrong token); **4403** = `early_access_required` (`accent` or `lisn` on an
   account without early access: email hello@groundstatefoundry.com; meanwhile, or without early access: prototype
   with the models); a normal close (1000) after other errors (`bad_request`, `out_of_credit`, `stream_limit`,
   `busy`). Read the error message before the close. The only HTTP status you will see on `/v2/stream` is **503**
@@ -249,7 +249,7 @@ Spanish translation over the English, turned down. Check both directions of a tw
 ## 5. Platform adapters (LIVE; AudioSocket on request)
 
 Each adapter speaks the platform's own media-stream protocol. One platform stream = one leg. Live for any production
-key with the models and `echo`; `accent`, `translate` and `lisn` need early access. Asterisk AudioSocket (5.7) is on
+key with the models, `translate` and `echo`; `accent` and `lisn` need early access. Asterisk AudioSocket (5.7) is on
 request. The host scales to zero: wake it before the first call (section 1).
 
 Parameters (every platform):
@@ -600,7 +600,8 @@ the next call.
   lost audio, a 15-minute Call Translate call with the same latency at the end as at the start. One v2
   session lasts up to 60 minutes (`reason: "max_duration"`). v1 streams end at 14 minutes.
 - **Billing:** per minute, from the same credit as v1: a model costs the same on v2 as on v1, and `echo` costs
-  $0.001 per minute. At zero credit the session ends with `out_of_credit`.
+  $0.001 per minute. Call Translate is billed for call time while the session is open, not only speech time (section
+  9). At zero credit the session ends with `out_of_credit`.
 - **Privacy:** audio is processed in memory and never stored. We keep the account's email and a usage log (per stream:
   product, options, seconds, cost; per request: time, endpoint, IP address, client name) for up to 400 days.
 
@@ -609,8 +610,15 @@ the next call.
 Prices come from the API: `curl https://api.groundstatefoundry.com/v1/models` lists each model, its options and
 their prices per minute of audio; that answer is the source of truth. At the time of writing: Ant Flash $0.009,
 Audio Upscaler $0.004, Nearfield $0.003; `nf` (Upscaler, Ant Flash) and `up` (Ant Flash) +$0.002 each. The same
-prices apply on v1 and v2; `echo` (v2) is $0.001 per minute. Live accent conversion, Call Translate and Lisn have no
-published price: contact hello@groundstatefoundry.com.
+prices apply on v1 and v2; `echo` (v2) is $0.001 per minute. The same answer's `sessions` block has the session
+products' prices.
+
+**Call Translate:** $0.04 per minute per direction, so a normal two-way call (agent ↔ customer) is **$0.08 per
+minute**; `nf` (Nearfield on both legs) adds $0.004 per minute. Billed for call time while the session is open, not
+only speech time. The $20 sign-up credit covers about 250 minutes of two-way calls. One-way translation (only one
+direction billed) is on request: hello@groundstatefoundry.com.
+
+Live accent conversion and Lisn have no published price: contact hello@groundstatefoundry.com.
 
 ```bash
 curl -s -X POST https://api.groundstatefoundry.com/v1/credits/request -H "Authorization: Bearer $GSF_API_KEY" \

@@ -42,7 +42,7 @@ export const PRODUCTS: Product[] = [
     slug: "call-translate",
     kind: "product",
     name: "Call Translate",
-    status: "Early access",
+    status: "Live · $0.08 / min two-way",
     page: true,
     line: "Your support agents and your customers each speak their own language, live on the call.",
     summary:
@@ -242,6 +242,14 @@ export const AGENT_PROMPT =
   "Read https://groundstatefoundry.com/skills.md and set me up with Ground State Foundry's voice models.";
 
 /** Published API prices, USD per minute of audio streamed (source of truth: gsf-api gsfcore/models.json). */
+/** Call Translate (v2 session product `translate`), USD. Source: gsf-api gsfcore/models.json "sessions" (GET /v1/models). */
+export const CALL_TRANSLATE_PRICE = {
+  perDirection: "$0.04",   // per minute, per direction
+  twoWay: "$0.08",         // per minute, a normal agent <-> customer call
+  nf: "$0.004",            // per minute, Nearfield on both legs
+  creditMinutes: 250,      // two-way minutes the $20 sign-up credit covers
+} as const;
+
 export const API_PRICES: { name: string; price: string }[] = [
   { name: "Ant Flash (American or Arabic accent)", price: "$0.009" },
   { name: "Audio Upscaler", price: "$0.004" },
