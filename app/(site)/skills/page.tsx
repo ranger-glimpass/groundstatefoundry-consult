@@ -18,17 +18,18 @@ export const metadata: Metadata = {
     "Give this page to your AI coding agent. Connect Nearfield, Ant Flash, Audio Upscaler, live accent conversion, Call Translate and Lisn to Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk, FreeSWITCH, Pipecat, any SIP PBX or a web-based contact centre.",
 };
 
-type Status = "live" | "early";
+type Status = "live" | "early" | "request";
 
 function Badge({ s, label }: { s: Status; label?: string }) {
-  return s === "live" ? (
-    <span className="tag tag-neon whitespace-nowrap">
-      <span className="mr-1.5 inline-block h-[6px] w-[6px] rounded-full bg-[var(--color-neon)]" />
-      {label ?? "Live"}
-    </span>
-  ) : (
-    <span className="tag tag-cyan whitespace-nowrap">{label ?? "Early access"}</span>
-  );
+  if (s === "live")
+    return (
+      <span className="tag tag-neon whitespace-nowrap">
+        <span className="mr-1.5 inline-block h-[6px] w-[6px] rounded-full bg-[var(--color-neon)]" />
+        {label ?? "Live"}
+      </span>
+    );
+  if (s === "request") return <span className="tag tag-magenta whitespace-nowrap">{label ?? "On request"}</span>;
+  return <span className="tag tag-cyan whitespace-nowrap">{label ?? "Early access"}</span>;
 }
 
 function Code({ children }: { children: string }) {
@@ -83,41 +84,44 @@ const CALL_PRODUCTS: { name: string; id: string; href?: string; s: Status; badge
   },
 ];
 
-const ROUTES: { n: string; t: string; d: string; for: string; tested: string }[] = [
+const ROUTES: { n: string; t: string; s: Status; d: string; for: string; tested: string }[] = [
   {
     n: "01",
     t: "WebSocket (wss)",
+    s: "live",
     d: "Our session protocol, plus adapters that speak each platform's own media-stream protocol. Point the platform's stream at us; no code on your side.",
-    for: "Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk, FreeSWITCH, Pipecat, your own code.",
+    for: "Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk (WebSocket channel), FreeSWITCH, Pipecat, your own code. Asterisk AudioSocket: on request.",
     tested: "In our lab: real Asterisk, FreeSWITCH and Pipecat; Twilio, Telnyx, Plivo, Vonage and Exotel against simulators of their documented protocols.",
   },
   {
     n: "02",
     t: "SIP extension",
+    s: "request",
     d: "We register on your PBX as an extension, like a desk phone. Route a number or a queue to it. We answer (Lisn), or sit in the middle of the call: queue → our extension → we dial the agent.",
-    for: "Any PBX that registers SIP extensions, with no dialplan or code changes.",
+    for: "Any PBX that registers SIP extensions, with no dialplan or code changes. Set up with us: email to ask.",
     tested: "In our lab, on a real Asterisk 22 PBX: answer and middle mode, four codecs, DTMF, 10-minute calls, restarts.",
   },
   {
     n: "03",
     t: "Browser extension",
+    s: "request",
     d: "A Chrome extension for agents on web-based contact centres. It swaps the agent's microphone on the call for the processed stream, and plays the translation of the customer to the agent.",
-    for: "Softphones that run in the browser, when you can't change the contact centre's media path.",
+    for: "Softphones that run in the browser, when you can't change the contact centre's media path. We share the package with your account: email to ask.",
     tested: "Fails safe: if our service is slow or unreachable, the agent's own microphone stays on the call.",
   },
 ];
 
 const CHOOSER: [string, string, string][] = [
-  ["A contact-centre vendor; agents use a web softphone", "Web-based contact centre", "Browser extension"],
+  ["A contact-centre vendor; agents use a web softphone", "Web-based contact centre", "Browser extension (on request)"],
   ["You, through an API or XML", "Programmable voice: Twilio, Telnyx, Plivo, Vonage, Exotel", "wss adapter for that platform"],
-  ["You, on your own servers", "Own PBX: Asterisk or FreeSWITCH", "wss adapter (or SIP extension)"],
-  ["You, another PBX brand, or no dialplan changes", "Own PBX: any SIP PBX", "SIP extension"],
-  ["Your code", "Voice-AI framework (Pipecat or other)", "Pipecat processor, or v2 wss"],
+  ["You, on your own servers", "Own PBX: Asterisk 20.16+ / 21.11+ / 22.6+ / 23+, or FreeSWITCH", "wss adapter"],
+  ["You, another PBX brand, or no dialplan changes", "Own PBX: any SIP PBX", "SIP extension (on request)"],
+  ["Your code", "Voice-AI framework (Pipecat or other)", "v2 wss from a processor"],
   ["Your code", "Mobile app", "Carrier calls: that platform's adapter. In-app audio: v2 wss from your backend"],
-  ["No phone system", "Files, a server, a script", "v1 stream API (live) or v2 wss"],
+  ["No phone system", "Files, a server, a script", "v2 wss, or the v1 stream API"],
 ];
 
-const RECIPES: { id: string; name: string; tested: string; note: string; code: string; test: string }[] = [
+const RECIPES: { id: string; name: string; s?: Status; tested: string; note: string; code: string; test: string }[] = [
   {
     id: "twilio",
     name: "Twilio",
@@ -200,8 +204,9 @@ exten => 500,1,Dial(WebSocket/gsf/c(slin16)v(product=nearfield))`,
   {
     id: "asterisk-audiosocket",
     name: "Asterisk: AudioSocket",
+    s: "request",
     tested: "Real Asterisk 22.12, 10-minute calls (tested in our lab)",
-    note: "For any Asterisk 18+. AudioSocket carries only a UUID: bind one to your parameters first (func_curl), then connect. Outbound TCP 9092.",
+    note: "On request (email us), not self-serve: AudioSocket needs a fixed TCP address, which the public host doesn't offer yet, so we set it up with you. On Asterisk 20.16+ / 21.11+ / 22.6+ / 23+ use the WebSocket channel instead: it is live. For any Asterisk 18+. AudioSocket carries only a UUID: bind one to your parameters first (func_curl), then connect. Outbound TCP 9092.",
     code: `exten => 520,1,Answer()
  same => n,Set(GSF=\${CURL(https://${EDGE}/v2/audiosocket/bind?product=nearfield&format=text&key=KEY)})
  same => n,AudioSocket(\${GSF},${EDGE}:9092)`,
@@ -219,20 +224,21 @@ exten => 500,1,Dial(WebSocket/gsf/c(slin16)v(product=nearfield))`,
     id: "pipecat",
     name: "Pipecat",
     tested: "Pipecat 1.18 pipelines (tested in our lab)",
-    note: "A frame processor on the caller's audio, the bot's voice, or both. Fails open: audio passes through if our service is unreachable.",
+    note: "v2 from Pipecat is live. Our pipecat-gsf frame processor (not on PyPI yet: email us for it) goes on the caller's audio, the bot's voice, or both, and fails open: audio passes through if our service is unreachable. Or write your own processor against v2 (see /skills.md, 5.9).",
     code: `from pipecat_gsf import GSFProcessor
 pipeline = Pipeline([transport.input(),
     GSFProcessor(url="wss://${EDGE}/v2/stream", api_key=KEY, product="nearfield"),
     stt, llm, tts,
     GSFProcessor(url="wss://${EDGE}/v2/stream", api_key=KEY, product="antflash-us", direction="output"),
     transport.output()])`,
-    test: "Use product=echo on the input and talk to the bot: its transcripts still look normal. Then switch to nearfield. Meanwhile, or without early access: prototype with the v1 stream API, from a FrameProcessor of your own (see /skills.md, 5.9).",
+    test: "Use product=echo on the input and talk to the bot: its transcripts still look normal. Then switch to nearfield.",
   },
   {
     id: "sip",
     name: "SIP extension (any PBX)",
+    s: "request",
     tested: "Real Asterisk 22 PBX (tested in our lab)",
-    note: "Create an extension on your PBX for us and register it. Modes: answer (we answer: Lisn or a model), middle (we dial options.forward_to and bridge both legs through accent or translate), process (a model on the caller).",
+    note: "On request (email us), not self-serve: the SIP service and /v2/sip/*, /v2/calls are not on the public host yet. Create an extension on your PBX for us and register it. Modes: answer (we answer: Lisn or a model), middle (we dial options.forward_to and bridge both legs through accent or translate), process (a model on the caller).",
     code: `curl -s -X POST https://${EDGE}/v2/sip/extensions -H "Authorization: Bearer $GSF_API_KEY" \\
   -H 'content-type: application/json' -d '{
   "host":"pbx.example.com","username":"2000","password":"<extension password>",
@@ -243,8 +249,9 @@ pipeline = Pipeline([transport.input(),
   {
     id: "extension",
     name: "Browser extension",
+    s: "request",
     tested: "Headless Chrome, a real web phone on a lab PBX (tested in our lab)",
-    note: "Load the package (shared with early-access accounts), add your API key and product in Settings, then switch it on for your web phone's site.",
+    note: "On request (email us): we share the package with your account. Load it, add your API key and product in Settings, then switch it on for your web phone's site.",
     code: `chrome://extensions → Developer mode → Load unpacked
 Toolbar button → Settings: API key, service wss://${EDGE}, product, languages → Test connection
 Open the web phone → "Use on this site" → reload`,
@@ -253,8 +260,10 @@ Open the web phone → "Use on this site" → reload`,
 ];
 
 const LIMITS: { t: string; d: string }[] = [
+  { t: "The v2 host scales to zero", d: "When idle it sleeps. POST /v2/tokens wakes it; if the answer says \"edge\":\"starting\", /v2/stream and the adapters accept connections about 70 s later (HTTP 503 until then). Poll GET /v2/edge every 5 s until it says up, or retry a 503 every 5 s for up to 3 minutes. Wake it before a phone platform's first call. gsf_call_test.py does this for you." },
+  { t: "How v2 errors arrive", d: "Not as HTTP statuses: an error message ({\"type\":\"error\",\"code\":..}), then the socket closes. Close code 4401 = auth (bad key or token); 4403 = early_access_required; other errors close normally. The only HTTP status on /v2/stream is 503 while the host starts." },
   { t: "Stream caps per seat", d: "Each key has a cap on streams at once (2 by default; see /v1/me). One session is one stream, whatever its legs, and each agent seat on a call is one session. Ask us to raise the cap to the number of seats on calls at the same time." },
-  { t: "Calls over 15 minutes", d: "Supported. Tested in our lab: 30-minute Ant Flash sessions with no drift or lost audio, and a 15-minute Call Translate call as fast at the end as at the start. In early access one session lasts up to 60 minutes. v1 streams end at 14 minutes; open a new one. A v1 stream that receives no audio for 20 s (counted from ready, then from the last audio) ends with reason stopped: send silence to hold it open." },
+  { t: "Calls over 15 minutes", d: "Supported. Tested in our lab: 30-minute Ant Flash sessions with no drift or lost audio, and a 15-minute Call Translate call as fast at the end as at the start. One v2 session lasts up to 60 minutes. v1 streams end at 14 minutes; open a new one. A v1 stream that receives no audio for 20 s (counted from ready, then from the last audio) ends with reason stopped: send silence to hold it open." },
   { t: "Always send the agent's language", d: "The customer's language is detected if you leave it out. But nothing can be translated into a language nobody has spoken yet: without the agent's, their greeting reaches the customer 6-10 s late." },
   { t: "Hindi and Urdu: pass a hint", d: "Spoken, they are very close: without a hint about 1 in 4 Urdu openers were taken for Hindi. Give the leg lang_hint [\"ur\"], or an allowed set. We never switch between them on our own." },
   { t: "Formats", d: "v2: pcm16, u-law or A-law at 8, 16, 24 or 48 kHz, the same both ways. Each adapter takes its platform's own formats. v1: 16-bit PCM in, the model's rate out." },
@@ -286,12 +295,15 @@ export default function SkillsPage() {
       <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-[var(--color-muted)]">
         <span className="flex items-center gap-2"><Badge s="live" /> in production today</span>
         <span className="flex items-center gap-2"><Badge s="early" /> we switch it on for your account</span>
+        <span className="flex items-center gap-2"><Badge s="request" /> not self-serve: set up with us</span>
       </div>
       <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[var(--color-muted)]">
-        Any API key works on the v2 host. The models and <code>echo</code> are open to every account; <code>accent</code>,{" "}
-        <code>translate</code> and <code>lisn</code> sessions answer 403 <code>early_access_required</code> until we switch
-        your account on (write to <a href={`mailto:${SITE.email}`} className="link-u">{SITE.email}</a>). Meanwhile, or
-        without early access: prototype with the v1 stream API (section 3 of <a className="link-u" href="/skills.md">/skills.md</a>).
+        Any production API key works on the v2 host: the models and <code>echo</code> over <code>/v2/stream</code> and every
+        WebSocket platform adapter are live for every account. <code>accent</code>, <code>translate</code> and{" "}
+        <code>lisn</code> are refused with <code>early_access_required</code> until we switch your account on (write to{" "}
+        <a href={`mailto:${SITE.email}`} className="link-u">{SITE.email}</a>). Meanwhile, or without early access:
+        prototype with the models over v2 or the v1 stream API (sections 3 and 4 of{" "}
+        <a className="link-u" href="/skills.md">/skills.md</a>).
       </p>
 
       {/* ───────────── INSTALL ───────────── */}
@@ -325,8 +337,8 @@ export default function SkillsPage() {
         <Badge s="live" />
       </div>
       <p className="mt-2 max-w-2xl text-sm text-[var(--color-muted)]">
-        One leg: the audio you send comes back processed. Live on the stream API today; on phone calls through any of the
-        three connections (early access).
+        One leg: the audio you send comes back processed. Live for every account on the v1 and v2 stream APIs and on
+        phone calls through the WebSocket adapters.
       </p>
       <div className="mt-5 grid gap-5 md:grid-cols-2">
         {MODELS.map((m) => (
@@ -393,11 +405,12 @@ export default function SkillsPage() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-sm font-semibold text-[var(--color-fg)]">On the phone</p>
-              <Badge s="early" label="Early access · in staging" />
+              <Badge s="early" />
             </div>
             <p className="mt-2 text-sm text-[var(--color-muted)]">
-              Product <code>lisn</code> on a SIP extension in answer mode, or on any platform adapter; outbound calls
-              through <code>POST /v2/calls</code>. Not yet run with a live agent, and it can&apos;t transfer a call yet.
+              Product <code>lisn</code> on any platform adapter. A SIP extension in answer mode and outbound calls
+              (<code>POST /v2/calls</code>) are on request. Not yet run with a live agent, and it can&apos;t transfer a call
+              yet.
             </p>
           </div>
         </div>
@@ -406,14 +419,15 @@ export default function SkillsPage() {
       {/* ───────────── ROUTES ───────────── */}
       <H2 id="connect" label="connect">Three ways to connect</H2>
       <p className="mt-4 max-w-2xl leading-relaxed text-[var(--color-muted)]">
-        All three run every product above. One API key works for all of them.
+        All three run every product above. One API key works for all of them. WebSocket is self-serve today; the SIP
+        extension and the browser extension are set up with us.
       </p>
       <div className="mt-8 grid gap-5 lg:grid-cols-3">
         {ROUTES.map((r) => (
           <div key={r.n} className="card flex flex-col p-6">
             <div className="flex items-center justify-between gap-3">
               <span className="mono-label">{r.n}</span>
-              <Badge s="early" />
+              <Badge s={r.s} />
             </div>
             <h3 className="mt-3 text-xl font-semibold text-[var(--color-fg)]">{r.t}</h3>
             <p className="mt-2 text-sm leading-relaxed text-[var(--color-fg)]">{r.d}</p>
@@ -423,8 +437,8 @@ export default function SkillsPage() {
         ))}
       </div>
       <p className="mt-4 text-sm text-[var(--color-dim)]">
-        From code without a phone system, the v1 stream API is live today for the four models, for every account. It is
-        also the way to prototype while you wait for early access.
+        From code without a phone system: v2 over WebSocket, or the simpler v1 stream API (16-bit PCM over JSON), both
+        live for the four models for every account.
       </p>
 
       <h3 className="mt-14 text-2xl font-semibold tracking-tight text-[var(--color-fg)]">Which one do I use?</h3>
@@ -464,7 +478,7 @@ export default function SkillsPage() {
               <span className="text-lg font-semibold text-[var(--color-fg)]">{r.name}</span>
               <span className="flex items-center gap-3">
                 <span className="hidden text-xs text-[var(--color-dim)] sm:inline">{r.tested}</span>
-                <Badge s="early" />
+                <Badge s={r.s ?? "live"} />
                 <span className="text-[var(--color-dim)] transition-transform group-open:rotate-90">›</span>
               </span>
             </summary>
@@ -513,7 +527,8 @@ export default function SkillsPage() {
           ))}
         </dl>
         <p className="mt-4 text-sm text-[var(--color-muted)]">
-          Options: <code>nf</code> (Upscaler, Ant Flash) and <code>up</code> (Ant Flash), +$0.002 / min each. Current
+          Options: <code>nf</code> (Upscaler, Ant Flash) and <code>up</code> (Ant Flash), +$0.002 / min each. The same
+          prices apply on v1 and v2; <code>echo</code> (v2) is $0.001 / min. Current
           prices come from the API: <code className="break-all">GET https://api.groundstatefoundry.com/v1/models</code>.
           New accounts get $20 of credit for 90 days.
         </p>
@@ -526,7 +541,7 @@ export default function SkillsPage() {
       </div>
 
       <p className="mt-12 text-sm text-[var(--color-muted)]">
-        Early access, more streams at once or a fixed SIP address: <a href={`mailto:${SITE.email}`} className="link-u">{SITE.email}</a>
+        Early access, on-request routes (SIP extension, AudioSocket, browser extension) or more streams at once: <a href={`mailto:${SITE.email}`} className="link-u">{SITE.email}</a>
         <span className="mx-3 text-[var(--color-dim)]">·</span>
         <Link href="/models/live" className="link-u">Hear the models live →</Link>
       </p>

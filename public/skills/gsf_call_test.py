@@ -5,12 +5,14 @@
   python gsf_call_test.py --product echo in.wav out.wav                       # plumbing check: you get in.wav back
   python gsf_call_test.py --product nearfield in.wav out.wav
   python gsf_call_test.py --product translate --legs agent:en,customer:es --leg agent in.wav out.wav
+  python gsf_call_test.py --product echo --encoding ulaw --rate 8000 in8k.wav out.wav       # phone format, G.711 u-law
 
-Input: 16-bit PCM WAV, mono, at --rate (default 16000). Sent in 20 ms binary frames, in real time.
-Output: one WAV per leg that hears something (out.wav, or out.<leg>.wav when several legs hear audio).
+Input: 16-bit PCM WAV, mono, at --rate (default 16000). Sent in 20 ms binary frames, in real time, as --encoding
+(pcm16 default, or ulaw / alaw: the script converts both ways). Output: one 16-bit WAV per leg that hears something
+(out.wav, or out.<leg>.wav when several legs hear audio).
 GSF_EDGE overrides the service address (default wss://edge.groundstatefoundry.com).
 Docs: https://groundstatefoundry.com/skills.md"""
-import argparse, asyncio, json, os, sys, time, wave
+import argparse, asyncio, json, os, sys, time, urllib.request, wave
 
 import numpy as np
 import websockets
@@ -34,23 +36,54 @@ p.add_argument("--product", default="echo")
 p.add_argument("--legs", default="", help='e.g. "agent:en,customer:es" (id[:lang]); default: the product\'s legs')
 p.add_argument("--leg", default="", help="which leg the WAV is spoken on (default: the first)")
 p.add_argument("--options", default="{}", help='JSON, e.g. {"nf":true,"voice":"us"}')
-p.add_argument("--rate", type=int, default=16000)
+p.add_argument("--rate", type=int, default=16000, help="8000 | 16000 | 24000 | 48000; the WAV must be at this rate")
+p.add_argument("--encoding", default="pcm16", choices=("pcm16", "ulaw", "alaw"))
 p.add_argument("--url", default=edge_url(), help="default: GSF_EDGE, or wss://edge.groundstatefoundry.com")
 a = p.parse_args()
 
 legs = [dict(zip(("id", "lang"), x.split(":", 1))) for x in a.legs.split(",") if x] or None
 
 
+# G.711 (ITU-T), for --encoding ulaw / alaw
+def ulaw_enc(x):
+    v = x.astype(np.int32) >> 2; mask = np.where(v < 0, 0x7F, 0xFF)
+    v = np.minimum(np.abs(v), 8159) + 0x21; seg = np.searchsorted([0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF], v)
+    return (np.where(seg >= 8, 0x7F, (seg << 4) | ((v >> (seg + 1)) & 0x0F)) ^ mask).astype(np.uint8)
+
+
+def ulaw_dec(b):
+    u = ~np.frombuffer(b, np.uint8).astype(np.int32) & 0xFF; exp = (u >> 4) & 7
+    y = (((u & 0x0F) << 3) + 0x84) << exp
+    return np.where(u & 0x80, 0x84 - y, y - 0x84).astype("<i2")
+
+
+def alaw_enc(x):
+    v = x.astype(np.int32) >> 3; mask = np.where(v >= 0, 0xD5, 0x55); v = np.where(v >= 0, v, -v - 1)
+    seg = np.searchsorted([0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF], v)
+    man = np.where(seg < 2, v >> 1, v >> np.maximum(seg, 1)) & 0x0F
+    return (np.where(seg >= 8, 0x7F, (seg << 4) | man) ^ mask).astype(np.uint8)
+
+
+def alaw_dec(b):
+    a = np.frombuffer(b, np.uint8).astype(np.int32) ^ 0x55; exp = (a >> 4) & 7; man = a & 0x0F
+    y = np.where(exp == 0, (man << 4) + 8, ((man << 4) + 0x108) << np.maximum(exp - 1, 0))
+    return np.where(a & 0x80, y, -y).astype("<i2")
+
+
+ENC = {"pcm16": lambda x: x.astype("<i2").tobytes(), "ulaw": lambda x: ulaw_enc(x).tobytes(), "alaw": lambda x: alaw_enc(x).tobytes()}
+DEC = {"pcm16": lambda b: b, "ulaw": lambda b: ulaw_dec(b).tobytes(), "alaw": lambda b: alaw_dec(b).tobytes()}
+
+
 def hint(code="", msg="", status=None):
     """A plain-language reason and what to do, instead of a traceback."""
     code = str(code or ""); msg = str(msg or "")
-    if status == 401 or code in ("auth", "unauthorized", "bad_key"):
+    if status in (401, 4401) or code in ("auth", "unauthorized", "bad_key"):
         return "the API key was refused: check GSF_API_KEY (keys start with gsf_; a token gst_ lasts 5 minutes)."
-    if status == 403 or code in ("early_access_required", "forbidden", "disabled"):
+    if status in (403, 4403) or code in ("early_access_required", "forbidden", "disabled"):
         if code == "disabled": return f"this account is switched off: write to {EMAIL}."
         return (f"product '{a.product}' needs early access on this account: write to {EMAIL} with the account's email. "
-                f"The models (nearfield, upscaler, antflash-us, antflash-ar) and echo work without it; meanwhile, "
-                f"prototype with the v1 stream API (section 3 of the docs).")
+                f"The models (nearfield, upscaler, antflash-us, antflash-ar) and echo work without it: prototype with "
+                f"those meanwhile.")
     if status in (502, 503, 504) or code in ("starting", "unavailable") or "starting" in msg:
         return "the service is starting: retry in a minute."
     if status == 402 or code == "out_of_credit": return "no credit left: POST /v1/credits/request (see the docs)."
@@ -58,6 +91,27 @@ def hint(code="", msg="", status=None):
     if code == "bad_request": return f"the start message was refused: {msg}"
     if code == "busy": return "the service is busy: retry in a minute."
     return ""
+
+
+def wake_and_wait(key, limit_s=180):
+    """The v2 host scales to zero: POST /v2/tokens wakes it, GET /v2/edge says when it is up (about 70 s)."""
+    base = "https://" + a.url.split("://", 1)[1].split("/", 1)[0] if a.url.startswith("wss://") else None
+    if not base: return                                            # ws:// (a local test server): nothing to wake
+
+    def get(path, method="GET"):
+        h = {"Authorization": "Bearer " + key} if method == "POST" else {}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(base + path, method=method, headers=h, data=b"" if method == "POST" else None), timeout=15) as r:
+                return json.loads(r.read() or b"{}")
+        except Exception: return {}
+    st = get("/v2/edge").get("edge")
+    if st in (None, "up", "unknown"): return                       # up, or no status endpoint: just connect
+    get("/v2/tokens", "POST"); t0 = time.time()
+    print(f"the service is {st}: waking it (about a minute)...", flush=True)
+    while time.time() - t0 < limit_s:
+        time.sleep(5)
+        if get("/v2/edge").get("edge") == "up": print(f"up after {time.time() - t0:.0f} s"); return
+    fail("the service is still starting after 3 minutes: retry in a minute.")
 
 
 def fail(text):
@@ -73,14 +127,22 @@ async def main():
     pcm = np.concatenate([pcm, np.zeros(a.rate, "<i2")])            # 1 s of silence so the last words come out
     try: options = json.loads(a.options)
     except ValueError: fail("--options must be JSON, e.g. '{\"nf\":true}'")
-    start = {"type": "start", "product": a.product, "format": {"encoding": "pcm16", "rate": a.rate}, "options": options}
+    start = {"type": "start", "product": a.product, "format": {"encoding": a.encoding, "rate": a.rate}, "options": options}
     if legs: start["legs"] = legs
     key = os.environ.get("GSF_API_KEY", "").strip()
     if not key: fail("set GSF_API_KEY to your API key (sign up: see the docs, section 1).")
     hdr = {"Authorization": "Bearer " + key}
     heard, ids = {}, []
+    await asyncio.to_thread(wake_and_wait, key)
     try:
-        async with websockets.connect(a.url, additional_headers=hdr, max_size=None, open_timeout=20) as ws:
+        for attempt in range(36):                                     # HTTP 503 while the host starts: retry for 3 min
+            try:
+                ws = await websockets.connect(a.url, additional_headers=hdr, max_size=None, open_timeout=20); break
+            except InvalidStatus as e:
+                if e.response.status_code != 503 or attempt == 35: raise
+                if attempt == 0: print("the service is starting: retrying for up to 3 minutes...", flush=True)
+                await asyncio.sleep(5)
+        async with ws:
             await ws.send(json.dumps(start))
             while True:                                               # wait for ready
                 m = json.loads(await asyncio.wait_for(ws.recv(), 60))
@@ -108,7 +170,7 @@ async def main():
             n, t0 = a.rate // 50, time.monotonic()                    # 20 ms frames, real-time pace
             for k, i in enumerate(range(0, len(pcm), n)):
                 if rx.done(): break                                   # the session ended early
-                await ws.send(bytes([li]) + pcm[i:i + n].tobytes())
+                await ws.send(bytes([li]) + ENC[a.encoding](pcm[i:i + n]))
                 await asyncio.sleep(max(0, t0 + (k + 1) * 0.02 - time.monotonic()))
             if not rx.done():
                 await asyncio.sleep(1.0)
@@ -128,11 +190,13 @@ async def main():
              f"if the service is starting, retry in a minute.")
     except ConnectionClosed as e:
         if not any(heard.values()):
+            h = hint(status=e.rcvd.code) if e.rcvd else ""
+            if h: fail(h)
             fail(f"the connection closed ({e.rcvd.code if e.rcvd else 'no close frame'}"
                  f"{': ' + e.rcvd.reason if e.rcvd and e.rcvd.reason else ''}). If the service is starting, retry in a minute.")
         print("the connection closed early; saving what came back")
 
-    got = {i: b"".join(v) for i, v in heard.items() if v}
+    got = {i: DEC[a.encoding](b"".join(v)) for i, v in heard.items() if v}
     for i, data in got.items():
         path = a.out if len(got) == 1 else a.out.replace(".wav", f".{ids[i]}.wav")
         with wave.open(path, "wb") as o:

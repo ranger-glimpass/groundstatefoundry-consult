@@ -15,22 +15,24 @@ Status of each part:
 | part | status |
 |---|---|
 | Models: Nearfield, Audio Upscaler, Ant Flash US, Ant Flash Arabic, over the v1 stream API | **LIVE** |
-| v2 session protocol, platform adapters, SIP extension, browser extension | **EARLY ACCESS** |
-| Live accent conversion on calls (`accent`), Call Translate (`translate`) | **EARLY ACCESS** |
+| v2 session protocol (`/v2/stream`, `/v2/tokens`) with the models and `echo` | **LIVE** |
+| WebSocket platform adapters: Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk WebSocket channel, FreeSWITCH mod_audio_fork; Pipecat over v2 | **LIVE** |
+| Live accent conversion on calls (`accent`), Call Translate (`translate`), Lisn on the phone (`lisn`) | **EARLY ACCESS** |
+| Asterisk AudioSocket, SIP extension (`/v2/sip/*`, `/v2/calls`), browser extension | **ON REQUEST** (email us) |
 | Lisn on your website (script tag) | early access, available today |
-| Lisn on the phone (`lisn` over an adapter or a SIP extension) | **EARLY ACCESS**, in staging; not yet run with a live agent |
 
-Early-access parts need your account switched on for them: write to hello@groundstatefoundry.com with the account's
-email and what you want to connect. Tell the user this before you build against an early-access part. Any production
-API key works on the v2 host: the models (`nearfield`, `upscaler`, `antflash-us`, `antflash-ar`) and `echo` are open to
-every account, while `accent`, `translate` and `lisn` sessions are refused with 403 `early_access_required` until the
-account has early access. Meanwhile, or without early access: prototype with the v1 stream API (section 3).
+Live parts work on any production API key, no request needed. **Early access** products (`accent`, `translate`,
+`lisn`) are refused with `early_access_required` until the account is switched on: write to
+hello@groundstatefoundry.com with the account's email and what you want to connect. Meanwhile, or without early
+access: prototype with the models over v2 (section 4) or the v1 stream API (section 3). **On request** routes are not
+self-serve: they are set up with us, so write to hello@groundstatefoundry.com before building against them. Tell the
+user all this before you build against anything not marked LIVE.
 
 Hosts:
 
 - Account API (live): `https://api.groundstatefoundry.com`
 - v1 model streams (live): `wss://stream.groundstatefoundry.com`
-- v2 sessions, adapters, SIP API (early access, planned host): `wss://edge.groundstatefoundry.com`, `https://edge.groundstatefoundry.com`
+- v2 sessions, tokens and adapters (live): `wss://edge.groundstatefoundry.com`, `https://edge.groundstatefoundry.com`
 - Client scripts: `https://groundstatefoundry.com/models/skill/gsf_stream.py` (v1),
   `https://groundstatefoundry.com/skills/gsf_call_test.py` (v2 test call). Installed as a skill, both are also in
   `scripts/` next to this file.
@@ -93,19 +95,28 @@ curl -s https://api.groundstatefoundry.com/v1/usage -H "Authorization: Bearer $G
 curl -s -X POST https://api.groundstatefoundry.com/v1/keys/rotate -H "Authorization: Bearer $GSF_API_KEY"   # new key, old one stops working
 ```
 
-**Short-lived tokens** (early access), for anything that puts a credential in a URL or a phone-system config that
+**Short-lived tokens** (live), for anything that puts a credential in a URL or a phone-system config that
 other people can read:
 
 ```bash
 curl -s -X POST https://edge.groundstatefoundry.com/v2/tokens -H "Authorization: Bearer $GSF_API_KEY"
-# {"token":"gst_...","expires_in":300}   enough to START a stream within 5 minutes
+# {"token":"gst_...","expires_in":300,"edge":"up"}   enough to START a stream within 5 minutes
 curl -s -X POST https://edge.groundstatefoundry.com/v2/tokens -H "Authorization: Bearer $GSF_API_KEY" \
   -H 'content-type: application/json' -d '{"session":"<call id>","ttl":"call"}'
 # a call-length token for that one session id: valid while the call lives, plus 2 minutes to reconnect
 ```
 
-Prefer a token minted per call over the raw key in TwiML, NCCOs, dialplans and URLs. If the answer carries
-`"edge":"starting"`, the service is waking up: retry every 5 s.
+Prefer a token minted per call over the raw key in TwiML, NCCOs, dialplans and URLs.
+
+**The v2 host scales to zero when idle.** `POST /v2/tokens` wakes it: if the answer carries `"edge":"starting"`, the
+host needs about 70 s before `/v2/stream` and the adapters accept connections (until then they answer HTTP 503). The
+token is valid anyway. What a client should do:
+1. Poll `GET https://edge.groundstatefoundry.com/v2/edge` (no auth) every 5 s until it answers `{"edge":"up"}`
+   (`"starting"` = wait; `"down"` = idle, `POST /v2/tokens` wakes it), then connect. Give up after 3 minutes.
+2. If a connect fails with HTTP 503, wait 5 s and retry, for up to 3 minutes.
+3. Before a phone platform's first call of the day, wake the host first (a token request, or a test call): a platform
+   that gets a 503 drops the stream and the call goes on without us.
+`gsf_call_test.py` does steps 1-2 for you.
 
 ## 2. Pick the connection method (decision tree)
 
@@ -117,34 +128,35 @@ Ask the user these questions in order and stop at the first match.
    protocol, section 4.
 3. **Is it phone calls? Who owns the phone system?**
    - **Agents work in a web-based contact centre (the softphone runs in Chrome) and you can't change its media path**
-     → browser extension, section 6b.
+     → browser extension, section 6b (on request: email us).
    - **A programmable voice platform you control by API or XML**: Twilio, Telnyx, Plivo, Vonage, Exotel → that
-     platform's adapter, section 5.
+     platform's adapter, section 5 (live).
    - **Your own PBX**:
      - Asterisk 20.16+ / 21.11+ / 22.6+ / 23+ → Asterisk WebSocket channel adapter (5.6);
-     - older Asterisk 18+ → AudioSocket adapter (5.7);
+     - older Asterisk 18+ → AudioSocket adapter (5.7, on request: email us);
      - FreeSWITCH → mod_audio_fork adapter (5.8);
      - any other PBX that can register a SIP extension, or when you would rather not touch the dialplan → SIP
-       extension, section 6.
-   - **A voice-AI framework**: Pipecat → `pipecat-gsf` processor (5.9); any other framework → v2 session protocol
-     (section 4) from your pipeline.
+       extension, section 6 (on request: email us).
+   - **A voice-AI framework**: Pipecat → v2 from a Pipecat processor (5.9); any other framework → v2 session
+     protocol (section 4) from your pipeline.
    - **A mobile app**: calls that go through a carrier or a programmable voice platform → that platform's adapter;
      audio inside your own app → v2 session protocol from your backend or the app (no mobile SDK yet).
 
 | who owns the phone system | typical setup | use |
 |---|---|---|
-| a contact-centre vendor, agents in a browser | web softphone | browser extension |
+| a contact-centre vendor, agents in a browser | web softphone | browser extension (on request) |
 | you, programmable voice | Twilio, Telnyx, Plivo, Vonage, Exotel | wss adapter |
-| you, own PBX | Asterisk, FreeSWITCH | wss adapter (or SIP extension) |
-| you, own PBX, other brand, or no dialplan changes | any SIP PBX | SIP extension |
-| your own code | voice-AI framework, server, mobile backend | v2 wss (Pipecat: `pipecat-gsf`) |
+| you, own PBX | Asterisk 20.16+ / 21.11+ / 22.6+ / 23+, FreeSWITCH | wss adapter |
+| you, own PBX, other brand, or no dialplan changes | any SIP PBX | SIP extension (on request) |
+| your own code | voice-AI framework, server, mobile backend | v2 wss |
 
 Before configuring a platform, always run the test call with product `echo` first, then switch to the real product.
 
 ## 3. v1 stream API: one model, from code (LIVE)
 
-Live for every account, no early access needed. It is also the way to prototype while you wait for early access:
-the same models, from your own code or a server.
+Live for every account, no early access needed. The simplest way to run one model from your own code or a server
+(16-bit PCM over JSON). For phone formats (u-law/A-law), binary audio or anything on a phone platform, use v2
+(section 4), which runs the same models at the same prices.
 
 ```bash
 curl -sO https://groundstatefoundry.com/models/skill/gsf_stream.py
@@ -175,10 +187,11 @@ from the last audio received, so send silence to hold a stream open); billing pe
 more. Errors: 401 bad key, 402 no credit, 403 disabled, 429 too many requests; `stream_limit`, `out_of_credit`,
 `bad_model`, `busy`, `could_not_start`.
 
-## 4. v2 session protocol (EARLY ACCESS)
+## 4. v2 session protocol (LIVE for the models and `echo`; `accent`, `translate`, `lisn`: EARLY ACCESS)
 
-Every early-access route (adapters, SIP extension, browser extension) runs on this. Use it directly from your own
-code, a voice-AI pipeline or a mobile backend.
+Every adapter and route runs on this. Use it directly from your own code, a voice-AI pipeline or a mobile backend.
+Any production key works. Products open to every account: `nearfield`, `upscaler`, `antflash-us`, `antflash-ar`,
+`echo`. First read "The v2 host scales to zero" in section 1.
 
 `wss://edge.groundstatefoundry.com/v2/stream`, auth: header `Authorization: Bearer <key>`, or `?token=<gst_...>`.
 
@@ -201,9 +214,13 @@ client -> {"type":"stop"}             server -> {"type":"end","reason":"stopped"
 - Clients that can't send binary may send `{"type":"audio","leg":"agent","data":"<base64>"}`.
 - A silent or absent leg is fine: a two-leg product works with one leg present.
 - With a call-length token, the start message must carry `"session":"<the id the token was minted for>"`.
-- Refusals: 401 / `auth` = bad key or expired token; 403 / `early_access_required` = `accent`, `translate` or `lisn`
-  without early access (email hello@groundstatefoundry.com; meanwhile, or without early access: prototype with the v1
-  stream API, section 3); 503 or `"edge":"starting"` = the service is starting: retry in a minute.
+- **How refusals arrive.** Once the WebSocket is open, errors are not HTTP statuses: the server sends
+  `{"type":"error","code":..,"msg":..}` and then closes the socket. The close code says why: **4401** = `auth` (bad
+  key, or an expired or wrong token); **4403** = `early_access_required` (`accent`, `translate` or `lisn` on an
+  account without early access: email hello@groundstatefoundry.com; meanwhile, or without early access: prototype
+  with the models); a normal close (1000) after other errors (`bad_request`, `out_of_credit`, `stream_limit`,
+  `busy`). Read the error message before the close. The only HTTP status you will see on `/v2/stream` is **503**
+  while the host is starting (section 1): retry.
 
 **Test call (v2, from a terminal):**
 
@@ -216,19 +233,24 @@ python gsf_call_test.py --product echo in.wav out.wav                           
 python gsf_call_test.py --product echo --legs agent,customer --leg agent in.wav out.wav       # two legs: the customer hears the agent
 python gsf_call_test.py --product nearfield in.wav out.wav
 python gsf_call_test.py --product translate --legs agent:en,customer:es --leg agent in.wav out.wav
+# phone formats: the WAV is 16-bit PCM at --rate; --encoding ulaw|alaw converts it both ways (out.wav is 16-bit PCM)
+python gsf_call_test.py --product echo --encoding ulaw --rate 8000 in8k.wav out.wav           # a mono 16-bit 8 kHz WAV
 ```
 
-The script prints a plain reason, not a traceback, when it can't connect, the key is refused (401), the product
-needs early access (403) or the service is starting (503: retry in a minute).
+If the host is asleep, the script wakes it and waits (up to 3 minutes). It prints a plain reason, not a traceback,
+when it can't connect, the key is refused (4401), the product needs early access (4403) or the host is still
+starting (503).
 
 **Verify:** the script prints `ready` with the legs, then each leg that heard audio and for how long. Listen to the
 output: `echo` must sound like the input; `nearfield` the same voice without the background; `translate` the
 Spanish translation over the English, turned down. Check both directions of a two-leg product by running once with
 `--leg agent` and once with `--leg customer`.
 
-## 5. Platform adapters (EARLY ACCESS)
+## 5. Platform adapters (LIVE; AudioSocket on request)
 
-Each adapter speaks the platform's own media-stream protocol. One platform stream = one leg.
+Each adapter speaks the platform's own media-stream protocol. One platform stream = one leg. Live for any production
+key with the models and `echo`; `accent`, `translate` and `lisn` need early access. Asterisk AudioSocket (5.7) is on
+request. The host scales to zero: wake it before the first call (section 1).
 
 Parameters (every platform):
 
@@ -397,7 +419,11 @@ control needs 20.18+ / 22.8+.
 Test: `module reload res_websocket_client.so`, `dialplan reload`, then call 500 with `product=echo`.
 Verify: you hear yourself; `core show channels` shows the `WebSocket/gsf` channel while you talk.
 
-### 5.7 Asterisk: AudioSocket (any Asterisk 18+)
+### 5.7 Asterisk: AudioSocket (any Asterisk 18+) — ON REQUEST
+
+**On request (email hello@groundstatefoundry.com), not self-serve:** AudioSocket needs a fixed TCP address, which the
+public host doesn't offer yet. We set it up with you. If you have Asterisk 20.16+ / 21.11+ / 22.6+ / 23+, use the
+WebSocket channel (5.6) instead: it is live.
 
 Status: tested in our lab on a real Asterisk 22.12. AudioSocket carries only a UUID, so first bind a UUID to your parameters
 (valid 5 minutes), then connect. Needs `func_curl`, and outbound TCP to port 9092 from your Asterisk.
@@ -439,8 +465,8 @@ Verify: it returns `+OK`; you hear yourself.
 
 ### 5.9 Pipecat
 
-Status: tested in our lab, in Pipecat 1.18 pipelines. The `pipecat-gsf` package is shared with early-access
-accounts.
+Status: v2 from Pipecat is live. Our `pipecat-gsf` processor was tested in our lab in Pipecat 1.18 pipelines; it is
+not on PyPI yet, so ask for it (hello@groundstatefoundry.com), or write your own processor against v2 (below).
 
 ```python
 from pipecat_gsf import GSFProcessor
@@ -456,12 +482,14 @@ output mode it paces the TTS audio to real time and starts a fresh session on an
 Test: put `product="echo"` in the input processor and talk to the bot. Verify: the bot still hears you (STT
 transcripts look normal), then switch to `nearfield`.
 
-Meanwhile, or without early access: prototype with the v1 stream API (section 3). In Pipecat that is a custom
-`FrameProcessor` of your own (we don't ship one for v1): resample each `InputAudioRawFrame` to 16 kHz, send it as a v1
-`audio` message, and push the `out` pieces (at the `sr` from `ready`) downstream in its place. Open a new v1 stream
-before the 14-minute limit.
+Your own processor: a `FrameProcessor` that opens a v2 session (section 4) with `format` set to the pipeline's
+sample rate and `pcm16`, sends each `InputAudioRawFrame`'s audio as a binary frame with leg byte 0, and pushes the
+audio that comes back downstream in its place. Pass audio through unchanged if the session fails or ends.
 
-## 6. SIP extension on your PBX (EARLY ACCESS)
+## 6. SIP extension on your PBX (ON REQUEST)
+
+**On request (email hello@groundstatefoundry.com), not self-serve.** The SIP service and its API (`/v2/sip/*`,
+`/v2/calls`) are not deployed on the public host: we set it up with you. The steps below show how it works.
 
 We register as an extension on your PBX, like a desk phone. Your PBX routes calls to it.
 
@@ -488,7 +516,7 @@ Steps:
    `status` goes `registering` → `registered`; `rejected` = wrong user or password. `host` must be a public address.
    `transport`: `udp` or `tcp`. `PATCH` changes fields; `DELETE` unregisters. Passwords are stored encrypted and never
    returned.
-3. Open your firewall for SIP (5060) and RTP (UDP 10000-10999) from our addresses. In early access the source address
+3. Open your firewall for SIP (5060) and RTP (UDP 10000-10999) from our addresses. The source address
    can change when the service restarts: either allow any source on the SIP port (digest auth protects it) or ask us
    for a fixed address.
 4. Outbound calls (for example Lisn calling out):
@@ -511,14 +539,16 @@ Tested in our lab on a real Asterisk 22 PBX: registration, answer and middle mod
 show as answered for up to 30 s after the far end hangs up (being fixed; billing stops with the audio). Lisn on the
 phone hasn't been run with a live agent yet, and Lisn can't transfer a SIP call yet.
 
-## 6b. Browser extension for web-based contact centres (EARLY ACCESS)
+## 6b. Browser extension for web-based contact centres (ON REQUEST)
+
+**On request (email hello@groundstatefoundry.com), not self-serve:** we share the package with your account.
 
 A Chrome extension for agents whose softphone runs in the browser. On the sites you switch on, it replaces the agent's
 microphone on the call with the processed stream (`nearfield`, `accent`, `translate`), and for `translate` it also
 plays the translation of the customer to the agent. If the service is unreachable or slow, the call goes on with the
 agent's own microphone and the customer's own voice: the agent is never silenced.
 
-Install (early access; the package is shared with your account, not on the Chrome Web Store yet):
+Install (on request; the package is shared with your account, not on the Chrome Web Store yet):
 1. chrome://extensions → Developer mode → Load unpacked → pick the unzipped folder.
 2. Toolbar button → Settings: API key, service address `wss://edge.groundstatefoundry.com`, product, languages →
    Test connection.
@@ -542,8 +572,8 @@ the next call.
   ```html
   <script src="https://my.groundstatefoundry.com/widget-v2.js" data-agent="AGENT_ID" async></script>
   ```
-- **Phone (EARLY ACCESS, in staging):** `product=lisn` with `options.agent_id` on any adapter in section 5, or a SIP
-  extension in `answer` mode (section 6) for inbound calls and `POST /v2/calls` for outbound.
+- **Phone (EARLY ACCESS):** `product=lisn` with `options.agent_id` on any adapter in section 5; a SIP extension in
+  `answer` mode (section 6) and outbound calls with `POST /v2/calls` are on request. Not yet run with a live agent.
 
 ## 8. Formats, latency and limits
 
@@ -567,9 +597,10 @@ the next call.
   its legs. Each agent seat on a call is one session, so the cap must cover the number of seats on calls at the same
   time: ask us to raise it. Over the cap: error `stream_limit`.
 - **Long calls:** calls over 15 minutes are supported on v2. Tested in our lab: 30-minute Ant Flash sessions with no drift and no
-  lost audio, a 15-minute Call Translate call with the same latency at the end as at the start. In early access one
+  lost audio, a 15-minute Call Translate call with the same latency at the end as at the start. One v2
   session lasts up to 60 minutes (`reason: "max_duration"`). v1 streams end at 14 minutes.
-- **Billing:** per minute, from the same credit as v1. At zero credit the session ends with `out_of_credit`.
+- **Billing:** per minute, from the same credit as v1: a model costs the same on v2 as on v1, and `echo` costs
+  $0.001 per minute. At zero credit the session ends with `out_of_credit`.
 - **Privacy:** audio is processed in memory and never stored. We keep the account's email and a usage log (per stream:
   product, options, seconds, cost; per request: time, endpoint, IP address, client name) for up to 400 days.
 
@@ -577,8 +608,9 @@ the next call.
 
 Prices come from the API: `curl https://api.groundstatefoundry.com/v1/models` lists each model, its options and
 their prices per minute of audio; that answer is the source of truth. At the time of writing: Ant Flash $0.009,
-Audio Upscaler $0.004, Nearfield $0.003; `nf` (Upscaler, Ant Flash) and `up` (Ant Flash) +$0.002 each. Live accent conversion, Call Translate and Lisn
-have no published price: contact hello@groundstatefoundry.com.
+Audio Upscaler $0.004, Nearfield $0.003; `nf` (Upscaler, Ant Flash) and `up` (Ant Flash) +$0.002 each. The same
+prices apply on v1 and v2; `echo` (v2) is $0.001 per minute. Live accent conversion, Call Translate and Lisn have no
+published price: contact hello@groundstatefoundry.com.
 
 ```bash
 curl -s -X POST https://api.groundstatefoundry.com/v1/credits/request -H "Authorization: Bearer $GSF_API_KEY" \
