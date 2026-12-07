@@ -347,7 +347,7 @@ function Pills<T extends string>({ value, onChange, items, disabled }: { value: 
 export default function LiveStudio() {
   const [model, setModel] = useState<ModelId>("antflash-us");
   const [source, setSource] = useState<"mic" | "sample">("sample");
-  const [iso, setIso] = useState<"off" | "on">("off");
+  const [iso, setIso] = useState<"off" | "on">("on");
   const [ups, setUps] = useState<"off" | "on">("off");
   const [hear, setHear] = useState<Hear>("live");
   const [rec, setRec] = useState<Rec | null>(null);

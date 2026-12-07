@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 const FIGURES = [
   { v: "4.99%", l: "word error rate on 265 real recordings with the best model. Krisp VI 2.5 scores 5.30%, no filter 23.21%" },
-  { v: "48 ms", l: "added delay with the fast model, the default, which scores 5.01%. The best model takes 80 ms" },
+  { v: "48 ms", l: "added delay with the fast model, the default, which scores 5.08% and leaves almost no background words. The best model takes 80 ms" },
   { v: "0.2 s", l: "of one CPU thread per second of audio" },
   { v: "2.5 MB", l: "one ONNX model, about 628,000 weights, 16 kHz" },
 ];
@@ -124,7 +124,7 @@ export default function NearfieldPage() {
         <Container className="py-12">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <h2 className="text-2xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-3xl">Hear it on your own audio</h2>
-            <p className="mono-label">Nearfield v2.3.0 · runs in your browser</p>
+            <p className="mono-label">Nearfield v2.3.1 · runs in your browser</p>
           </div>
           <p className="mb-6 max-w-2xl leading-relaxed text-[var(--color-muted)]">
             Run the example call at one of five background levels, from quiet room noise up to a room
@@ -337,7 +337,7 @@ export default function NearfieldPage() {
         </div>
         <div className="mt-8 flex flex-wrap gap-3">
           <a href={NEARFIELD_REPO} target="_blank" rel="noopener noreferrer" className="btn btn-primary">View on GitHub ↗</a>
-          <a href={`${NEARFIELD_REPO}/releases/tag/v2.3.0`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Release v2.3.0 ↗</a>
+          <a href={`${NEARFIELD_REPO}/releases/tag/v2.3.1`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">Release v2.3.1 ↗</a>
         </div>
       </Container>
 

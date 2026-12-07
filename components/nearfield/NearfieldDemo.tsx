@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const MODEL_BYTES = 2_554_307; // each model file, uncompressed
+const MODEL_BYTES = 2_554_314; // each model file, uncompressed
 const ORT_SRC = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.wasm.min.js";
 const BASE = "/nearfield/";
 
@@ -53,7 +53,7 @@ const N = 512, H = 128, NB = 257, SR = 16000, MAXT = 5;
 /** Two sets of weights, same size and speed. They differ in how many 8 ms steps the model waits before it commits to a frame. */
 export type Quality = "fast" | "best";
 const MODELS: Record<Quality, { file: string; look: number; ms: number }> = {
-  fast: { file: "nearfield-v2.3.onnx", look: 2, ms: 48 },
+  fast: { file: "nearfield-v2.3.1.onnx", look: 2, ms: 48 },
   best: { file: "nearfield-v2.3-best.onnx", look: 6, ms: 80 },
 };
 const STEP_MS = (H / SR) * 1000;

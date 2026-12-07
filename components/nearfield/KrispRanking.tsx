@@ -8,7 +8,7 @@ const DATASET = "https://huggingface.co/datasets/Krisp-AI/VoiceIsolation-Benchma
 
 const ROWS: { n: string; m: string; a: string; wer: string; leak: string; hi?: boolean; ref?: boolean }[] = [
   { n: "1", m: "Nearfield best, 80 ms delay", a: "open", wer: "4.99%", leak: "0.36", hi: true },
-  { n: "2", m: "Nearfield fast, 48 ms delay", a: "open", wer: "5.01%", leak: "0.70", hi: true },
+  { n: "2", m: "Nearfield fast (v2.3.1), 48 ms delay", a: "open", wer: "5.08%", leak: "0.01", hi: true },
   { n: "3", m: "Krisp VI 2.5 Default", a: "paid", wer: "5.30%", leak: "1.52" },
   { n: "4", m: "Krisp VI 2.5 Lite", a: "paid", wer: "6.21%", leak: "4.52" },
   { n: "5", m: "ai-coustics Voice Focus 2.2 L", a: "paid", wer: "6.84%", leak: "0.66" },
