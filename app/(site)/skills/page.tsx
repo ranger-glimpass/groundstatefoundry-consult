@@ -329,6 +329,10 @@ export default function SkillsPage() {
         <a className="link-u" href="https://github.com/Ground-State-Foundry/voice-skill" target="_blank" rel="noopener noreferrer">
           github.com/Ground-State-Foundry/voice-skill ↗
         </a>
+        . MCP server listing, with its tools and an online inspector:{" "}
+        <a className="link-u" href="https://glama.ai/mcp/connectors/io.github.Ground-State-Foundry/voice-models" target="_blank" rel="noopener noreferrer">
+          Glama ↗
+        </a>
       </p>
 
       {/* ───────────── PRODUCTS ───────────── */}
