@@ -602,8 +602,71 @@ the next call.
   ```html
   <script src="https://my.groundstatefoundry.com/widget-v2.js" data-agent="AGENT_ID" async></script>
   ```
-- **Phone (EARLY ACCESS):** `product=lisn` with `options.agent_id` on any adapter in section 5; a SIP extension in
-  `answer` mode (section 6) and outbound calls with `POST /v2/calls` are on request. Not yet run with a live agent.
+- **Phone (EARLY ACCESS):** your Lisn agent answers a call on your own phone system. Sessions with `product=lisn` are
+  refused (`early_access_required`, WebSocket close 4403) until we turn it on for your account: write to
+  hello@groundstatefoundry.com. It is billed per minute of call while the session is open.
+
+### 7.1 Connect a call to your Lisn agent
+
+1. **Link the agent to your API key, once.** A Lisn agent belongs to your Lisn account, so prove it is yours with an
+   API key of that Lisn account (Lisn: Settings > API keys, `mk_...`). We use that key for this one check and never
+   store it.
+   ```bash
+   curl -s -X POST https://edge.groundstatefoundry.com/v2/lisn/agents -H "Authorization: Bearer $GSF_API_KEY" \
+     -H 'content-type: application/json' -d '{"agent_id":"AGENT_ID","lisn_key":"'"$LISN_API_KEY"'"}'
+   # -> {"agent_id":"AGENT_ID","name":"Front desk","linked":1765...}
+   curl -s https://edge.groundstatefoundry.com/v2/lisn/agents -H "Authorization: Bearer $GSF_API_KEY"   # list
+   curl -s -X DELETE https://edge.groundstatefoundry.com/v2/lisn/agents/AGENT_ID -H "Authorization: Bearer $GSF_API_KEY"
+   ```
+   A session for an agent that is not linked to the key's account is refused with `auth`.
+2. **Send the call.** Any route works; the call is one leg (the caller), and the caller hears the agent:
+   - a platform adapter (section 5) with `product=lisn` and `agent_id=AGENT_ID`, e.g. Twilio:
+     ```xml
+     <Response>
+       <Connect>
+         <Stream url="wss://edge.groundstatefoundry.com/v2/twilio">
+           <Parameter name="product" value="lisn"/>
+           <Parameter name="agent_id" value="AGENT_ID"/>
+           <Parameter name="token" value="TOKEN"/>
+           <Parameter name="options" value='{"call":{"from":"{{From}}","to":"{{To}}"},"params":{"firstName":"Asha"}}'/>
+         </Stream>
+       </Connect>
+       <Dial>+15550001234</Dial>   <!-- optional: what runs after the agent hangs up or the transfer, see 7.2 -->
+     </Response>
+     ```
+   - the v2 protocol (section 4): `{"type":"start","product":"lisn","legs":[{"id":"caller"}],"format":{"encoding":"ulaw","rate":8000},"options":{"agent_id":"AGENT_ID"}}`
+   - a SIP extension in `answer` mode (section 6): `"product":"lisn","mode":"answer","options":{"agent_id":"AGENT_ID"}`.
+   Options: `agent_id` (required); `call` = `{from, to, direction: "inbound"|"outbound", callUUID}` (what the agent
+   is told about the call; `callUUID` is your own id, kept for your records); `params` = extra fields the agent can
+   use, e.g. `{"firstName":"Asha"}`; `events_url` = an https URL we POST call events to (7.2).
+3. **What happens on the call.** The agent greets the caller, listens and answers. When the caller talks over it,
+   the agent stops talking (we send audio only just ahead of real time, and tell your platform to drop what it
+   holds when needed). DTMF digits reach the agent. When the agent ends the call, we close the stream (SIP: we hang
+   up). When the caller hangs up, the agent's call ends too.
+
+Test it: `GSF_TOKEN=... python gsf_call_test.py --product lisn --options '{"agent_id":"AGENT_ID"}'` or a real call
+through your platform; you should hear the agent's greeting within about a second.
+
+### 7.2 Transfer to a person
+
+Turn on transfer in the agent's settings in Lisn and set the number (or SIP address) of the person or queue. When
+the caller asks for a person, the agent says one line ("connecting you now") and we hand the call over:
+
+| route | what we do |
+|---|---|
+| SIP extension (section 6) | a SIP REFER on the caller's call to your PBX (blind transfer: your PBX rings the number and drops us). With `"options":{"transfer_mode":"bridge"}`, or if your PBX refuses the REFER, we dial the number through your PBX instead and connect the caller to it ourselves (the agent leaves the call). If nobody answers, the caller stays with the agent. |
+| Twilio, Telnyx, Plivo with your account stored (`PUT /v2/carriers/<provider>`, section 6) | we move the call with your account's API: Twilio updates the call to `<Dial>` the number; Telnyx transfers the call; Plivo transfers it to a `<Dial>`. The stream to us ends. |
+| any other route | you get a `transfer` event and act on it yourself |
+
+The event (v2 clients receive it on the WebSocket; with `options.events_url` it is also POSTed there as JSON):
+```json
+{"type":"transfer","leg":"caller","to":"+15550001234","reason":"caller asked for a person","session":"s_..."}
+```
+To act on it yourself: with Twilio, update the call (`POST /2010-04-01/Accounts/{AccountSid}/Calls/{CallSid}.json`
+with `Twiml=<Response><Dial>+15550001234</Dial></Response>`), or end the stream and let the `<Dial>` after
+`<Connect>` run; with Vonage, transfer the call to an NCCO with a `connect` action; with Exotel, end the Voicebot
+applet so the flow goes on to your Connect applet; with Asterisk or FreeSWITCH, redirect or transfer the channel
+from your dialplan or ARI/ESL app. Put a secret of your own in `events_url` (e.g. `?secret=...`) and check it.
 
 ## 8. Formats, latency and limits
 
