@@ -41,7 +41,7 @@ One API key works for everything (v1 and v2).
 
 Install this skill (optional: an agent can also just read this file):
 
-- Any agent, with skills.sh (needs Node 22+): `npx skills add Ground-State-Foundry/voice-skill`
+- Any agent, with skills.sh (needs Node 20+): `npx skills add Ground-State-Foundry/voice-skill`
 - Claude Code plugin: `/plugin marketplace add Ground-State-Foundry/voice-skill`, then
   `/plugin install voice-models@ground-state-foundry`
 - Gemini CLI extension: `gemini extensions install https://github.com/Ground-State-Foundry/voice-skill`
@@ -111,8 +111,10 @@ message to show the user.
 The reply has `api_key` (starts with `gsf_`). It is shown once: store it as `GSF_API_KEY` in the user's environment
 or secret store, never in code, config committed to git, or chat logs. Signing up again with the same email gives a
 new key and revokes the old one. New accounts get $20 of credit, valid 90 days. Starter credit is released
-gradually: $2 at once, then $2 more each day, all of it after a week (`/v1/me` shows `locked_usd`; bought credit is
-never limited). Sign-ups from cloud or hosting networks wait 24 hours before the first release.
+gradually: $2 at once, then $2 a day in hourly steps (about $16 released by the end of day 6), and the rest (about
+$4) at the 7-day mark, so all $20 after 7 days. Sign-ups from cloud or hosting networks wait 24 hours before the first
+release (all $20 after 8 days). `/v1/me` always shows `locked_usd` (not yet released), `next_release_usd` and
+`next_release_at` (null when nothing is locked). Bought credit is never limited.
 
 ```bash
 curl -s https://api.groundstatefoundry.com/v1/me    -H "Authorization: Bearer $GSF_API_KEY"   # balance, credit expiry, stream cap, streams running
@@ -134,7 +136,7 @@ curl -s -X POST https://edge.groundstatefoundry.com/v2/tokens -H "Authorization:
 Prefer a token minted per call over the raw key in TwiML, NCCOs, dialplans and URLs.
 
 **The v2 host scales to zero when idle.** `POST /v2/tokens` wakes it: if the answer carries `"edge":"starting"`, the
-host needs about 70 s before `/v2/stream` and the adapters accept connections (until then they answer HTTP 503). The
+host needs time (usually under a minute, up to 2) before `/v2/stream` and the adapters accept connections (until then they answer HTTP 503). The
 token is valid anyway. What a client should do:
 1. Poll `GET https://edge.groundstatefoundry.com/v2/edge` (no auth) every 5 s until it answers `{"edge":"up"}`
    (`"starting"` = wait; `"down"` = idle, `POST /v2/tokens` wakes it), then connect. Give up after 3 minutes.
@@ -252,7 +254,7 @@ client -> {"type":"stop"}             server -> {"type":"end","reason":"stopped"
 ```bash
 curl -sO https://groundstatefoundry.com/skills/gsf_call_test.py
 pip install "websockets>=14" numpy
-export GSF_API_KEY=gsf_...            # GSF_EDGE overrides the host
+export GSF_API_KEY=gsf_...            # GSF_EDGE overrides the host; GSF_TOKEN=gst_... is used instead of the key if set
 # a mono 16-bit 16 kHz WAV of speech: in.wav
 python gsf_call_test.py --product echo in.wav out.wav                                         # plumbing: out.wav = in.wav, 0.1 s later
 python gsf_call_test.py --product echo --legs agent,customer --leg agent in.wav out.wav       # two legs: the customer hears the agent
@@ -262,7 +264,10 @@ python gsf_call_test.py --product translate --legs agent:en,customer:es --leg ag
 python gsf_call_test.py --product echo --encoding ulaw --rate 8000 in8k.wav out.wav           # a mono 16-bit 8 kHz WAV
 ```
 
-If the host is asleep, the script wakes it and waits (up to 3 minutes). It prints a plain reason, not a traceback,
+If the host is asleep, the script wakes it and waits (usually under a minute, up to 2; it gives up after 3). For `translate` it sends 4 s of
+silence after the WAV and waits up to 6 s for the last final transcript before it stops (other products: 1 s). A leg
+that heard only silence is labelled "(silence only)". With `GSF_TOKEN` set it connects with `?token=` and sends no
+`Authorization` header (it can't wake a sleeping host then: the token request already did). It prints a plain reason, not a traceback,
 when it can't connect, the key is refused (4401), the product needs early access (4403) or the host is still
 starting (503).
 

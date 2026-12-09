@@ -50,7 +50,7 @@ function H2({ id, label, children }: { id: string; label: string; children: Reac
 }
 
 const INSTALL = [
-  { t: "Any agent, with skills.sh", d: "Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode and others. Needs Node 22 or later.", c: "npx skills add Ground-State-Foundry/voice-skill" },
+  { t: "Any agent, with skills.sh", d: "Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode and others. Needs Node 20 or later.", c: "npx skills add Ground-State-Foundry/voice-skill" },
   { t: "Claude Code plugin", d: "From our plugin marketplace.", c: "/plugin marketplace add Ground-State-Foundry/voice-skill\n/plugin install voice-models@ground-state-foundry" },
   { t: "Gemini CLI extension", d: "Installs the skill and our docs server.", c: "gemini extensions install https://github.com/Ground-State-Foundry/voice-skill" },
   { t: "MCP server", d: "Read-only docs for any MCP client: this guide, live models and prices, the client scripts. Streamable HTTP, no auth.", c: "claude mcp add --transport http ground-state-foundry \\\n  https://api.groundstatefoundry.com/mcp" },
@@ -260,7 +260,7 @@ Open the web phone → "Use on this site" → reload`,
 ];
 
 const LIMITS: { t: string; d: string }[] = [
-  { t: "The v2 host scales to zero", d: "When idle it sleeps. POST /v2/tokens wakes it; if the answer says \"edge\":\"starting\", /v2/stream and the adapters accept connections about 70 s later (HTTP 503 until then). Poll GET /v2/edge every 5 s until it says up, or retry a 503 every 5 s for up to 3 minutes. Wake it before a phone platform's first call. gsf_call_test.py does this for you." },
+  { t: "The v2 host scales to zero", d: "When idle it sleeps. POST /v2/tokens wakes it; if the answer says \"edge\":\"starting\", /v2/stream and the adapters accept connections once it is up: usually under a minute, up to 2 (HTTP 503 until then). Poll GET /v2/edge every 5 s until it says up, or retry a 503 every 5 s for up to 3 minutes. Wake it before a phone platform's first call. gsf_call_test.py does this for you." },
   { t: "How v2 errors arrive", d: "Not as HTTP statuses: an error message ({\"type\":\"error\",\"code\":..}), then the socket closes. Close code 4401 = auth (bad key or token); 4403 = early_access_required; other errors close normally. The only HTTP status on /v2/stream is 503 while the host starts." },
   { t: "Stream caps per seat", d: "Each key has a cap on streams at once (2 by default; see /v1/me). One session is one stream, whatever its legs, and each agent seat on a call is one session. Ask us to raise the cap to the number of seats on calls at the same time." },
   { t: "Calls over 15 minutes", d: "Supported. Tested in our lab: 30-minute Ant Flash sessions with no drift or lost audio, and a 15-minute Call Translate call as fast at the end as at the start. One v2 session lasts up to 60 minutes. v1 streams end at 14 minutes; open a new one. A v1 stream that receives no audio for 20 s (counted from ready, then from the last audio) ends with reason stopped: send silence to hold it open." },
@@ -310,7 +310,9 @@ export default function SkillsPage() {
       <H2 id="install" label="install">Install the skill</H2>
       <p className="mt-4 max-w-2xl leading-relaxed text-[var(--color-muted)]">
         Or skip the install and paste the line above. Sign-up starts in the terminal: your agent asks for your email, you
-        click the link we send, and the agent picks up an API key with $20 of credit for 90 days.
+        click the link we send, and the agent picks up an API key with $20 of credit for 90 days. The credit is released
+        gradually ($2 at once, then about $2 a day, all of it after 7 days); sign-ups from cloud or hosting networks wait
+        24 h before the first release.
       </p>
       <div className="mt-8 grid gap-5 md:grid-cols-2">
         {INSTALL.map((x) => (
@@ -532,7 +534,9 @@ export default function SkillsPage() {
           Options: <code>nf</code> (Upscaler, Ant Flash) and <code>up</code> (Ant Flash), +$0.002 / min each. The same
           prices apply on v1 and v2; <code>echo</code> (v2) is $0.001 / min. Current
           prices come from the API: <code className="break-all">GET https://api.groundstatefoundry.com/v1/models</code>.
-          New accounts get $20 of credit for 90 days.
+          New accounts get $20 of credit for 90 days, released gradually: $2 at once, then about $2 a day, all of it
+          after 7 days (sign-ups from cloud or hosting networks wait 24 h before the first release). Bought credit is
+          never limited.
         </p>
         <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-[var(--color-border)] pt-6">
           <p className="text-sm font-semibold text-[var(--color-fg)]">Call Translate</p>
