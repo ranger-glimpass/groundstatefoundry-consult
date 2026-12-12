@@ -317,9 +317,9 @@ class Session {
       if (!y.length) return;
       this.outRec.push(y);
       const ctx = this.ctx, now = ctx.currentTime;
-      // jitter buffer: keep a steady ~250 ms lead so one late piece doesn't leave a gap. If the queue ran dry, re-buffer
-      // to the full lead (not 40 ms, which made every later hiccup audible); if it grew past 600 ms, drop back to 250 ms.
-      if (this.nextPlay < now + 0.02 || this.nextPlay > now + 0.6) this.nextPlay = now + 0.25;
+      // jitter buffer: keep a steady ~150 ms lead so one late piece doesn't leave a gap. If the queue ran dry, re-buffer
+      // to the full lead (not 40 ms, which made every later hiccup audible); if it grew past 500 ms, drop back to 150 ms.
+      if (this.nextPlay < now + 0.02 || this.nextPlay > now + 0.5) this.nextPlay = now + 0.15;
       const q = this.nextPlay - now + (ctx.outputLatency || 0) + (ctx.baseLatency || 0);   // waits before this piece is heard
       this.playQ = isFinite(this.playQ) ? this.playQ * 0.8 + q * 0.2 : q;
       const ab = ctx.createBuffer(1, y.length, sr); ab.copyToChannel(y, 0);
@@ -472,7 +472,8 @@ export default function LiveStudio() {
 
   const isAccent = model.startsWith("antflash");
   const learning = isAccent && phase === "live" && read.enrolled === false && read.src === "on";
-  const lagTxt = isFinite(read.lag) && !learning ? `${read.lag.toFixed(2)} s` : "—";
+  const liveTiming = !(isAccent && hear === "after");      // replay runs behind on purpose: the delay is a Live-mode number
+  const lagTxt = isFinite(read.lag) && !learning && liveTiming ? `${read.lag.toFixed(2)} s` : "—";
   const statusTxt =
     phase === "connecting" ? "Connecting…" :
     phase === "waking" ? (msg === "loading" || read.secs > 4 ? `Starting the model… ${read.secs} s (the first start takes up to 40 s)` : "Starting the model…") :
@@ -597,7 +598,7 @@ export default function LiveStudio() {
         <div className="relative mt-6 space-y-3">
           <PhaseOverlay phase={phase} learning={learning} finishing={finishing} hasRun={hasRun} isAccent={isAccent}
             source={source} secs={read.secs} src={read.src} msg={msg} replay={isAccent && hear === "after"} />
-          <LaneView label={model === "upscaler" ? "In: phone quality (8 kHz)" : "In"} cv={inCv} fmax={fmax} lag={phase === "live" ? read.lag : NaN} windowS={windowS} />
+          <LaneView label={model === "upscaler" ? "In: phone quality (8 kHz)" : "In"} cv={inCv} fmax={fmax} lag={phase === "live" && liveTiming ? read.lag : NaN} windowS={windowS} />
           <LaneView label="Out: as you hear it" cv={outCv} fmax={fmax} lag={NaN} windowS={windowS} />
         </div>
         <div className="mt-2 flex justify-between text-[10px] text-[var(--color-dim)] sm:text-xs">
@@ -606,7 +607,13 @@ export default function LiveStudio() {
         <p className="mt-5 text-sm leading-relaxed text-[var(--color-muted)]">{M.tip} Both lanes share one clock, so the gap between a word on the top and the same word on the bottom is the delay.</p>
       </div>
 
-      <Breakdown read={read} model={model} nf={nfOn} up={upOn} />
+      {liveTiming ? <Breakdown read={read} model={model} nf={nfOn} up={upOn} /> : (
+        <p className="card p-5 text-sm leading-relaxed text-[var(--color-muted)] sm:p-7">
+          In <span className="text-[var(--color-fg)]">After I stop</span> mode the first seconds are converted once your voice is learned, so the
+          output deliberately runs behind while it catches up. To see the real-time delay and where it goes, set{" "}
+          <span className="text-[var(--color-fg)]">Hear the output</span> to <span className="text-[var(--color-fg)]">Live</span>.
+        </p>
+      )}
 
       <p className="text-xs leading-relaxed text-[var(--color-dim)]">
         The models run on ordinary CPUs and start on demand, so the first start can take up to 40 seconds while the model loads. After that it starts in about a second. Audio is processed as it streams and is not stored.
@@ -694,7 +701,7 @@ function LaneView({ label, cv, fmax, lag, windowS, note = "" }: { label: string;
 function Breakdown({ read, model, nf, up }: { read: Readout; model: ModelId; nf: boolean; up: boolean }) {
   const tm = read.tm, ms = (k: string) => (typeof tm[k] === "number" ? tm[k] / 1000 : NaN);
   type Row = [string, number, string?];
-  const add = (...k: string[]) => k.map(ms).reduce((x, y) => x + y, 0);
+  const add = (...k: string[]) => { const v = k.map(ms).filter(isFinite); return v.length ? v.reduce((x, y) => x + y, 0) : NaN; };
   const comp: Row[] = [];
   if (nf) comp.push(["Nearfield", ms("iso")]);
   if (model.startsWith("antflash")) {
