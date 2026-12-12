@@ -159,7 +159,7 @@ type Readout = { lag: number; algo: number; rtt: number; enrolled: boolean | nul
 class Session {
   ctx!: AudioContext; ws!: WebSocket; stream: MediaStream | null = null; srcNode: AudioNode | null = null;
   inGain!: GainNode; outGain!: GainNode; worker = ""; ready: { sr: number; algo_ms: number } | null = null;
-  inSpec: Spec; outSpec: Spec | null = null; inCols: Col[] = []; outCols: Col[] = [];
+  level = 0; inSpec: Spec; outSpec: Spec | null = null; inCols: Col[] = []; outCols: Col[] = [];
   // 16 kHz resampling of the captured audio
   pos = 0; pend: number[] = []; pendT = 0; n = 0; caps: [number, number][] = [];
   inRec: Float32Array[] = []; outRec: Float32Array[] = []; source: "mic" | "sample" = "sample";
@@ -269,6 +269,8 @@ class Session {
     }
     this.pos = p - x.length;
     const y = Float32Array.from(out);
+    { let e = 0; for (const v of y) e += v * v; const db = 10 * Math.log10(e / Math.max(1, y.length) + 1e-10);
+      this.level = this.level * 0.5 + Math.max(0, Math.min(1, (db + 62) / 52)) * 0.5; }      // 0..1, drives the "speak now" meter
     this.inSpec.push(y, firstT);
     const cols = this.inSpec.cols.splice(0); if (!this.learning) this.inCols.push(...cols);   // no waveform until it is all ready
     if (!this.ready || !this.worker) return;
@@ -479,7 +481,7 @@ export default function LiveStudio() {
     phase === "waking" ? (msg === "loading" || read.secs > 4 ? `Starting the model… ${read.secs} s (the first start takes up to 40 s)` : "Starting the model…") :
     finishing ? "Collecting the last of the output…" :
     phase === "live" ? (learning
-      ? (source === "mic" ? "Identifying your voice… keep talking. You will hear only the converted speech, from the moment it is done." : "Identifying the speaker's voice from the first seconds… the sample then starts again from the beginning.")
+      ? (source === "mic" ? "Speak now: the model is learning your voice." : !liveTiming ? "Learning the speaker's voice from the first seconds of the sample." : "Identifying the speaker's voice from the first seconds… the sample then starts again from the beginning.")
       : hear === "after" ? "Recording. Press Stop to hear the result." : "Live") :
     phase === "ended" ? "Session ended. Press Start to go again." :
     phase === "error" ? msg : "";
@@ -597,7 +599,7 @@ export default function LiveStudio() {
 
         <div className="relative mt-6 space-y-3">
           <PhaseOverlay phase={phase} learning={learning} finishing={finishing} hasRun={hasRun} isAccent={isAccent}
-            source={source} secs={read.secs} src={read.src} msg={msg} replay={isAccent && hear === "after"} />
+            source={source} secs={read.secs} src={read.src} msg={msg} replay={isAccent && hear === "after"} level={() => sess.current?.level ?? 0} />
           <LaneView label={model === "upscaler" ? "In: phone quality (8 kHz)" : "In"} cv={inCv} fmax={fmax} lag={phase === "live" && liveTiming ? read.lag : NaN} windowS={windowS} />
           <LaneView label="Out: as you hear it" cv={outCv} fmax={fmax} lag={NaN} windowS={windowS} />
         </div>
@@ -624,8 +626,8 @@ export default function LiveStudio() {
 
 /** What is happening right now, shown over the waveforms until the audio is live. Steps: load the model, (Ant Flash:
  *  learn the voice), live. The waveforms start only after the last step. */
-function PhaseOverlay({ phase, learning, finishing, hasRun, isAccent, source, secs, src, msg, replay }: {
-  replay: boolean; phase: Phase; learning: boolean; finishing: boolean; hasRun: boolean; isAccent: boolean; source: "mic" | "sample"; secs: number; src: "none" | "asking" | "on"; msg: string;
+function PhaseOverlay({ phase, learning, finishing, hasRun, isAccent, source, secs, src, msg, replay, level }: {
+  level: () => number; replay: boolean; phase: Phase; learning: boolean; finishing: boolean; hasRun: boolean; isAccent: boolean; source: "mic" | "sample"; secs: number; src: "none" | "asking" | "on"; msg: string;
 }) {
   const loading = phase === "connecting" || phase === "waking" || (phase === "live" && src !== "on");
   let step = -1, title = "", sub = "", tone: "info" | "error" = "info";
@@ -636,10 +638,10 @@ function PhaseOverlay({ phase, learning, finishing, hasRun, isAccent, source, se
   else if (phase === "live" && src === "asking" && source === "mic") { step = 0; title = "Allow the microphone"; sub = "The model is ready. Your browser is asking for permission."; }
   else if (loading) { step = 0; title = "Starting the audio…"; }
   else if (learning) {
-    step = 1; title = source === "mic" ? "Learning your voice" : "Learning the speaker's voice";
+    step = 1; title = source === "mic" ? "Start speaking now" : "Learning the speaker's voice";
     sub = replay
-      ? (source === "mic" ? "Keep talking normally for about 8 seconds. Everything you say is converted, these first seconds too: press Stop when you're done." : "From the first seconds of the sample. All of it is converted, these seconds too.")
-      : (source === "mic" ? "Talk normally for a few seconds. You will hear only the converted speech, from the moment this is done." : "From the first seconds of the sample. It then plays again from the start, converted.");
+      ? (source === "mic" ? "Talk normally, about anything, for around 8 seconds while the model learns your voice. Everything you say is converted, these first seconds too. Press Stop when you're done." : "From the first seconds of the sample. All of it is converted, these seconds too.")
+      : (source === "mic" ? "Talk normally, about anything, for a few seconds while the model learns your voice. Then you hear only the converted speech." : "From the first seconds of the sample. It then plays again from the start, converted.");
   }
   else if (phase === "ended") { title = "Session ended"; sub = "Press Start to go again."; }
   else if (phase === "idle" && !hasRun) { title = "Press Start"; sub = "The waveforms appear here once the model is ready."; }
@@ -661,9 +663,49 @@ function PhaseOverlay({ phase, learning, finishing, hasRun, isAccent, source, se
             ))}
           </ol>
         )}
+        {step === 1 && <VoiceMeter level={level} mic={source === "mic"} />}
         <p className={`text-lg font-semibold sm:text-xl ${tone === "error" ? "text-red-400" : "text-white"}`}>{title}</p>
         {sub && <p className="mt-2 text-sm leading-relaxed text-white/70">{sub}</p>}
       </div>
+    </div>
+  );
+}
+
+// "speak now" animation while the voice is learned: a pulsing mic with bars that follow the input level
+function VoiceMeter({ level, mic }: { level: () => number; mic: boolean }) {
+  const bars = useRef<(HTMLSpanElement | null)[]>([]), ring = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    let raf = 0;
+    const tick = (t: number) => {
+      const l = level();
+      bars.current.forEach((b, i) => {
+        if (!b) return;
+        const wob = 0.55 + 0.45 * Math.sin(t / 140 + i * 1.3);                  // idle shimmer so it moves before you speak
+        const h = Math.max(0.12, Math.min(1, 0.1 + l * (0.35 + 0.55 * Math.sin(t / 110 + i * 2.1) ** 2) + 0.08 * wob));
+        b.style.transform = `scaleY(${h})`;
+      });
+      if (ring.current) ring.current.style.transform = `scale(${1 + l * 0.35})`;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [level]);
+  const n = 9;
+  return (
+    <div className="mb-4 flex items-center justify-center gap-4" aria-hidden="true">
+      <span className="relative flex h-14 w-14 items-center justify-center">
+        <span className="absolute inset-0 animate-ping rounded-full bg-[var(--color-neon)]/20" />
+        <span ref={ring} className="absolute inset-0 rounded-full bg-[var(--color-neon)]/15 transition-transform duration-75" />
+        <svg viewBox="0 0 24 24" className="relative h-7 w-7 text-[var(--color-neon)]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {mic ? (<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>)
+               : (<><path d="M11 5 6 9H3v6h3l5 4V5z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></>)}
+        </svg>
+      </span>
+      <span className="flex h-12 items-center gap-1">
+        {Array.from({ length: n }, (_, i) => (
+          <span key={i} ref={(el) => { bars.current[i] = el; }} className="block h-full w-1.5 origin-center rounded-full bg-[var(--color-neon)]" style={{ transform: "scaleY(0.15)" }} />
+        ))}
+      </span>
     </div>
   );
 }
