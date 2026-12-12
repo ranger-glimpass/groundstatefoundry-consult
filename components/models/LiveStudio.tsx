@@ -314,8 +314,9 @@ class Session {
       if (!y.length) return;
       this.outRec.push(y);
       const ctx = this.ctx, now = ctx.currentTime;
-      // keep the playback queue short: after a late burst, jump back to just ahead of now instead of staying behind
-      if (this.nextPlay < now + 0.02 || this.nextPlay > now + 0.25) this.nextPlay = now + 0.04;
+      // jitter buffer: keep a steady ~250 ms lead so one late piece doesn't leave a gap. If the queue ran dry, re-buffer
+      // to the full lead (not 40 ms, which made every later hiccup audible); if it grew past 600 ms, drop back to 250 ms.
+      if (this.nextPlay < now + 0.02 || this.nextPlay > now + 0.6) this.nextPlay = now + 0.25;
       const q = this.nextPlay - now + (ctx.outputLatency || 0) + (ctx.baseLatency || 0);   // waits before this piece is heard
       this.playQ = isFinite(this.playQ) ? this.playQ * 0.8 + q * 0.2 : q;
       const ab = ctx.createBuffer(1, y.length, sr); ab.copyToChannel(y, 0);
