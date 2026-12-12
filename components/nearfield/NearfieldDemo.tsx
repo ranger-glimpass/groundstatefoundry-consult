@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const MODEL_BYTES = 2_554_314; // each model file, uncompressed
 const ORT_SRC = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.wasm.min.js";
-const BASE = "/nearfield/";
+export const BASE = "/nearfield/";
 
 /* ---------------- minimal onnxruntime-web typing ---------------- */
 type OrtTensor = { data: Float32Array };
@@ -21,14 +21,14 @@ type OrtSession = {
   run(feeds: Record<string, OrtTensor>): Promise<Record<string, OrtTensor>>;
   release?: () => Promise<void>;
 };
-type Ort = {
+export type Ort = {
   env: { wasm: { numThreads: number; simd: boolean; wasmPaths: string | Record<string, string> } };
   Tensor: new (type: "float32", data: Float32Array, dims: number[]) => OrtTensor;
   InferenceSession: { create(model: Uint8Array, opts: { executionProviders: string[] }): Promise<OrtSession> };
 };
 
 let ortPromise: Promise<Ort> | null = null;
-function loadOrt(): Promise<Ort> {
+export function loadOrt(): Promise<Ort> {
   const w = window as unknown as { ort?: Ort };
   if (w.ort) return Promise.resolve(w.ort);
   if (ortPromise) return ortPromise;
@@ -49,10 +49,10 @@ function loadOrt(): Promise<Ort> {
 }
 
 /* ---------------- signal processing ---------------- */
-const N = 512, H = 128, NB = 257, SR = 16000, MAXT = 5;
+export const N = 512, H = 128, NB = 257, SR = 16000, MAXT = 5;
 /** Two sets of weights, same size and speed. They differ in how many 8 ms steps the model waits before it commits to a frame. */
 export type Quality = "fast" | "best";
-const MODELS: Record<Quality, { file: string; look: number; ms: number }> = {
+export const MODELS: Record<Quality, { file: string; look: number; ms: number }> = {
   fast: { file: "nearfield-v2.3.1.onnx", look: 2, ms: 48 },
   best: { file: "nearfield-v2.3-best.onnx", look: 6, ms: 80 },
 };
@@ -75,7 +75,7 @@ function fft(re: Float64Array, im: Float64Array, inv: boolean) {
 }
 const WIN = new Float64Array(N).map((_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
 /** The last 512 samples -> Float32Array [257*2] interleaved re,im. */
-function analysis(buf: Float32Array) {
+export function analysis(buf: Float32Array) {
   const re = new Float64Array(N), im = new Float64Array(N);
   for (let i = 0; i < N; i++) re[i] = buf[i] * WIN[i];
   fft(re, im, false);
@@ -84,7 +84,7 @@ function analysis(buf: Float32Array) {
   return out;
 }
 /** Spectrum [257*2] -> 128 samples out; updates the overlap buffer in place. */
-function synthesis(Y: Float32Array, ola: Float64Array) {
+export function synthesis(Y: Float32Array, ola: Float64Array) {
   const re = new Float64Array(N), im = new Float64Array(N);
   for (let k = 0; k < NB; k++) { re[k] = Y[2 * k]; im[k] = Y[2 * k + 1]; }
   for (let k = NB; k < N; k++) { re[k] = re[N - k]; im[k] = -im[N - k]; }
@@ -100,14 +100,14 @@ function synthesis(Y: Float32Array, ola: Float64Array) {
    model's own output; nothing from the original is mixed back in. */
 type PostKey = "full" | "level" | "none";
 type PostCfg = { level: number | null; blips: boolean; pause: number | null; tilt: number };
-const POSTS: Record<PostKey, PostCfg | null> = {
+export const POSTS: Record<PostKey, PostCfg | null> = {
   full: { level: -18, blips: true, pause: 18, tilt: -5 },
   level: { level: -18, blips: false, pause: null, tilt: 0 },
   none: null,
 };
 type Post = { spec: (Y: Float32Array, X: Float32Array) => void; time: (y: Float32Array) => void };
 
-function makePost(p: PostCfg | null): Post | null {
+export function makePost(p: PostCfg | null): Post | null {
   if (!p) return null;
   const g = new Float64Array(NB), gp = new Float64Array(NB), tilt = new Float64Array(NB).fill(1);
   if (p.tilt) for (let k = 0; k < NB; k++) tilt[k] = 10 ** ((p.tilt * Math.min(1, Math.max(0, (k * (SR / N) - 3000) / 2000))) / 20);

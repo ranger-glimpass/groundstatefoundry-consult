@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { LIVE_WS } from "@/lib/products";
+import { nearfieldClip } from "./nearfieldClip";
 
 /** Live, streaming demo of the voice models. Audio goes to a model over a WebSocket in 100 ms pieces
  *  and comes back as it is made. Two spectrogram lanes share one clock: the top one shows what went in
@@ -28,7 +29,7 @@ function demoError(why?: string, code?: string, msg?: string): string {
 
 type Phase = "idle" | "connecting" | "waking" | "live" | "ended" | "error";
 type Hear = "live" | "after";
-type Rec = { inUrl: string; outUrl: string; secs: number; name: string };
+type Rec = { inUrl: string; outUrl: string; secs: number; name: string; inRaw?: Float32Array; nfUrl?: string; nf?: "working" | "ready" | "failed" };
 
 function wavUrl(parts: Float32Array[], sr: number): string {
   const n = parts.reduce((a, p) => a + p.length, 0), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
@@ -341,7 +342,7 @@ class Session {
     // the original, from where the converted speech starts (the reference take is not kept)
     const all = new Float32Array(this.inRec.length * 1600); this.inRec.forEach((p, i) => all.set(p, i * 1600));
     const inKept = all.subarray(Math.min(all.length, this.keepIn));
-    return { inUrl: wavUrl([inKept], 16000), outUrl: wavUrl(this.outRec, this.ready.sr), secs: Math.round(inKept.length / 16000), name: "" };
+    return { inUrl: wavUrl([inKept], 16000), outUrl: wavUrl(this.outRec, this.ready.sr), secs: Math.round(inKept.length / 16000), name: "", inRaw: Float32Array.from(inKept) };
   }
 
   stop() {
@@ -453,7 +454,12 @@ export default function LiveStudio() {
     setFinishing(true);
     const r = await s.finish();
     if (sess.current === s) sess.current = null;
-    setFinishing(false); setPhase("idle"); setRec(r && { ...r, name: M.name });
+    setFinishing(false); setPhase("idle"); setRec(r && { ...r, name: M.name, nf: nfOn ? "working" : undefined });
+    if (r?.inRaw && nfOn) {
+      // what the model was given: the same Nearfield and clean-up the server runs, here on the recording
+      nearfieldClip(r.inRaw).then((y) => setRec((c) => (c && c.inUrl === r.inUrl ? { ...c, nf: "ready", nfUrl: wavUrl([y], 16000) } : c)))
+        .catch(() => setRec((c) => (c && c.inUrl === r.inUrl ? { ...c, nf: "failed" } : c)));
+    }
     if (!r && s.learning) { setPhase("error"); setMsg(source === "mic" ? "Stopped before your voice was identified. Press Start and talk for a few seconds." : "Stopped before the voice was identified. Press Start and let the sample play."); }
     if (r && hear === "after") setTimeout(() => outPlayer.current?.play().catch(() => {}), 50);
   }
@@ -548,14 +554,21 @@ export default function LiveStudio() {
       {rec && !running && (
         <div className="card p-5 sm:p-7">
           <p className="mono-label">your last run · {rec.secs} s</p>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className={`mt-4 grid gap-4 ${rec.nf ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
             <div>
-              <p className="text-sm font-semibold text-[var(--color-fg)]">{rec.name} output</p>
-              <audio ref={outPlayer} controls src={rec.outUrl} className="mt-2 w-full" />
-            </div>
-            <div>
-              <p className="text-sm text-[var(--color-muted)]">Original</p>
+              <p className="text-sm text-[var(--color-muted)]">1 · Original</p>
               <audio controls src={rec.inUrl} className="mt-2 w-full" />
+            </div>
+            {rec.nf && (
+              <div>
+                <p className="text-sm text-[var(--color-muted)]">2 · After Nearfield <span className="text-[var(--color-dim)]">(what the model hears)</span></p>
+                {rec.nf === "ready" && rec.nfUrl ? <audio controls src={rec.nfUrl} className="mt-2 w-full" />
+                  : <p className="mt-3 text-xs text-[var(--color-dim)]">{rec.nf === "working" ? "Preparing…" : "Could not prepare this clip."}</p>}
+              </div>
+            )}
+            <div>
+              <p className="text-sm font-semibold text-[var(--color-fg)]">{rec.nf ? "3 · " : ""}{rec.name} output</p>
+              <audio ref={outPlayer} controls src={rec.outUrl} className="mt-2 w-full" />
             </div>
           </div>
         </div>
