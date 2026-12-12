@@ -77,10 +77,10 @@ const CALL_PRODUCTS: { name: string; id: string; href?: string; s: Status; badge
     name: "Live accent conversion",
     id: "accent",
     href: "/models/ant-flash",
-    s: "early",
+    s: "live",
     does: "The agent's accent changes as they speak, in their own voice (American or Arabic-accented English).",
     hears: "The customer hears the agent through Ant Flash. The agent hears the customer as is.",
-    opts: "voice: us | ar, nf (default on), up (48 kHz sessions only)",
+    opts: "voice: us | ar, nf (default on, included), up (48 kHz sessions only, +$0.002). $0.009 / min",
   },
 ];
 
@@ -298,9 +298,9 @@ export default function SkillsPage() {
         <span className="flex items-center gap-2"><Badge s="request" /> not self-serve: set up with us</span>
       </div>
       <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[var(--color-muted)]">
-        Any production API key works on the v2 host: the models, Call Translate (<code>translate</code>) and{" "}
-        <code>echo</code> over <code>/v2/stream</code> and every WebSocket platform adapter are live for every account.{" "}
-        <code>accent</code> and <code>lisn</code> are refused with <code>early_access_required</code> until we switch your account on (write to{" "}
+        Any production API key works on the v2 host: the models, Call Translate (<code>translate</code>), live accent
+        conversion (<code>accent</code>) and <code>echo</code> over <code>/v2/stream</code> and every WebSocket platform adapter are live for every account.{" "}
+        <code>lisn</code> is refused with <code>early_access_required</code> until we switch your account on (write to{" "}
         <a href={`mailto:${SITE.email}`} className="link-u">{SITE.email}</a>). Meanwhile, or without early access:
         prototype with the models or Call Translate over v2, or the v1 stream API (sections 3 and 4 of{" "}
         <a className="link-u" href="/skills.md">/skills.md</a>).
