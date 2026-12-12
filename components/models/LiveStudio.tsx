@@ -18,6 +18,14 @@ const MODELS: { id: ModelId; name: string; sub: string; sample: string; sampleLa
     tip: "Background voices and noise are removed; the voice closest to the microphone stays." },
 ];
 
+/** What to tell a visitor when the demo server refuses a start (relay `why`, falling back to `code`/`msg`). */
+function demoError(why?: string, code?: string, msg?: string): string {
+  if (why === "per_ip") return "You already have 2 live demos running from this network. Stop one, or close the other tab, and try again.";
+  if (why === "demo_full" || (code === "busy" && msg === "busy")) return "All live demo slots are in use right now. Try again in a few minutes.";
+  if (why === "model_full") return "This model is at full capacity right now. Try again in a minute, or pick another model.";
+  return "The demo server had a problem starting the model. Try again.";
+}
+
 type Phase = "idle" | "connecting" | "waking" | "live" | "ended" | "error";
 type Hear = "live" | "after";
 type Rec = { inUrl: string; outUrl: string; secs: number; name: string };
@@ -198,7 +206,7 @@ class Session {
       ping(); this.pinger = window.setInterval(ping, 2000);
     };
     this.ws.onmessage = (e) => this.onMsg(JSON.parse(e.data));
-    this.ws.onerror = () => { if (!this.closed) this.onPhase("error", "Could not reach the demo server. Check the connection and try again."); };
+    this.ws.onerror = () => { if (!this.closed) this.onPhase("error", "Could not reach the demo server. Check your connection, or if you have started many demos in the last hour, wait a while and try again."); };
     this.ws.onclose = () => { if (!this.closed && this.ready) this.onPhase("ended"); };
   }
 
@@ -264,7 +272,7 @@ class Session {
       this.parts = (m.parts as [string, number][]) || [];
       this.outSpec = new Spec(this.ready.sr, this.fmax);
     } else if (m.t === "status") this.onPhase("waking", m.msg as string);
-    else if (m.t === "error") this.onPhase("error", m.msg === "busy" ? "All live demo slots are in use. Try again in a minute." : "The demo server had a problem. Try again.");
+    else if (m.t === "error") this.onPhase("error", demoError(m.why as string | undefined, m.code as string | undefined, m.msg as string | undefined));
     else if (m.t === "end") { if (!this.closed) this.onPhase("ended"); }
     else if (m.t === "enrolled") this.onEnrolled(m.in as number);
     else if (m.t === "out" && this.ready) {
