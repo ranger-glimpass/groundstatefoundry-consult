@@ -153,7 +153,7 @@ function b64(i16: Int16Array) {
   return btoa(s);
 }
 
-type Readout = { lag: number; algo: number; rtt: number; enrolled: boolean | null; secs: number; parts: [string, number][]; tm: Record<string, number>; play: number };
+type Readout = { lag: number; algo: number; rtt: number; enrolled: boolean | null; secs: number; parts: [string, number][]; tm: Record<string, number>; play: number; src: "none" | "asking" | "on" };
 
 class Session {
   ctx!: AudioContext; ws!: WebSocket; stream: MediaStream | null = null; srcNode: AudioNode | null = null;
@@ -171,31 +171,15 @@ class Session {
   onPhase: (p: Phase, msg?: string) => void; fmax: number;
   constructor(fmax: number, onPhase: (p: Phase, msg?: string) => void) { this.fmax = fmax; this.inSpec = new Spec(16000, fmax); this.onPhase = onPhase; }
 
+  // the microphone or the sample opens only once the model is ready: nothing is captured or drawn while it loads
+  model: ModelId = "nearfield"; sampleUrl = ""; srcState: "none" | "asking" | "on" = "none";
+
   async start(model: ModelId, source: "mic" | "sample", sampleUrl: string, hear: Hear, nf: boolean, up: boolean) {
     this.ctx = new AudioContext({ latencyHint: "interactive" });
     await this.ctx.resume();
     await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP], { type: "application/javascript" })));
-    const ctx = this.ctx; this.source = source; this.accent = model.startsWith("antflash"); this.keepOut = this.accent ? Infinity : 0;
-    let src: AudioNode;
-    if (source === "mic") {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
-      src = ctx.createMediaStreamSource(this.stream);
-    } else {
-      const buf = await ctx.decodeAudioData(await (await fetch(sampleUrl)).arrayBuffer());
-      const b = ctx.createBufferSource(); b.buffer = buf; b.loop = true; b.start(); src = b; this.sampleBuf = buf;
-    }
-    this.srcNode = src;
-    // anti-alias before 16 kHz; phone band for the upscaler so what you see and hear is what the model gets
-    let tail: AudioNode = src;
-    const cuts = model === "upscaler" ? [3600, 3600] : [7600];
-    for (const f of cuts) { const q = ctx.createBiquadFilter(); q.type = "lowpass"; q.frequency.value = f; q.Q.value = 0.7; tail.connect(q); tail = q; this.head ??= q; }
-    const tap = new AudioWorkletNode(ctx, "gsf-tap");
-    const mute = ctx.createGain(); mute.gain.value = 0;
-    tail.connect(tap); tap.connect(mute); mute.connect(ctx.destination);
-    this.inGain = ctx.createGain(); this.outGain = ctx.createGain();
-    tail.connect(this.inGain); this.inGain.connect(ctx.destination); this.outGain.connect(ctx.destination);
-    this.setHear(hear);
-    tap.port.onmessage = (e) => this.onFrame(e.data.x as Float32Array, e.data.t as number);
+    this.source = source; this.accent = model.startsWith("antflash"); this.keepOut = this.accent ? Infinity : 0;
+    this.model = model; this.sampleUrl = sampleUrl; this.hear = hear;
 
     this.onPhase("connecting");
     this.t0 = performance.now();
@@ -208,6 +192,43 @@ class Session {
     this.ws.onmessage = (e) => this.onMsg(JSON.parse(e.data));
     this.ws.onerror = () => { if (!this.closed) this.onPhase("error", "Could not reach the demo server. Check your connection, or if you have started many demos in the last hour, wait a while and try again."); };
     this.ws.onclose = () => { if (!this.closed && this.ready) this.onPhase("ended"); };
+  }
+
+  /** The model is ready and the stream routed: now open the microphone or start the sample. */
+  maybeOpen() {
+    if (!this.ready || !this.worker || this.srcState !== "none" || this.closed) return;
+    this.srcState = "asking";
+    this.openSource().then(() => { this.srcState = "on"; }).catch((e) => {
+      if (this.closed) return;
+      this.onPhase("error", this.source === "mic" ? "The microphone is blocked. Allow it in the browser, or play the sample instead." : `Could not start audio: ${(e as Error).message}`);
+      this.stop();
+    });
+  }
+
+  async openSource() {
+    const ctx = this.ctx, model = this.model, source = this.source;
+    let src: AudioNode;
+    if (source === "mic") {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
+      if (this.closed) { stream.getTracks().forEach((t) => t.stop()); return; }      // stopped while the browser asked
+      this.stream = stream; src = ctx.createMediaStreamSource(stream);
+    } else {
+      const buf = await ctx.decodeAudioData(await (await fetch(this.sampleUrl)).arrayBuffer());
+      if (this.closed) return;
+      const b = ctx.createBufferSource(); b.buffer = buf; b.loop = true; b.start(); src = b; this.sampleBuf = buf;
+    }
+    this.srcNode = src;
+    // anti-alias before 16 kHz; phone band for the upscaler so what you see and hear is what the model gets
+    let tail: AudioNode = src;
+    const cuts = model === "upscaler" ? [3600, 3600] : [7600];
+    for (const f of cuts) { const q = ctx.createBiquadFilter(); q.type = "lowpass"; q.frequency.value = f; q.Q.value = 0.7; tail.connect(q); tail = q; this.head ??= q; }
+    const tap = new AudioWorkletNode(ctx, "gsf-tap");
+    const mute = ctx.createGain(); mute.gain.value = 0;
+    tail.connect(tap); tap.connect(mute); mute.connect(ctx.destination);
+    this.inGain = ctx.createGain(); this.outGain = ctx.createGain();
+    tail.connect(this.inGain); this.inGain.connect(ctx.destination); this.outGain.connect(ctx.destination);
+    this.setHear(this.hear);
+    tap.port.onmessage = (e) => this.onFrame(e.data.x as Float32Array, e.data.t as number);
   }
 
   get learning() { return this.accent && this.enrolled !== true; }
@@ -244,7 +265,8 @@ class Session {
     }
     this.pos = p - x.length;
     const y = Float32Array.from(out);
-    this.inSpec.push(y, firstT); this.inCols.push(...this.inSpec.cols.splice(0));
+    this.inSpec.push(y, firstT);
+    const cols = this.inSpec.cols.splice(0); if (!this.learning) this.inCols.push(...cols);   // no waveform until it is all ready
     if (!this.ready || !this.worker) return;
     if (!this.pend.length) this.pendT = firstT;
     for (const v of y) this.pend.push(v);
@@ -265,12 +287,13 @@ class Session {
 
   onMsg(m: { t: string; [k: string]: unknown }) {
     if (m.t === "pong") { const r = (performance.now() - (m.ts as number)) / 1000; this.rtt = isFinite(this.rtt) ? Math.min(this.rtt * 0.7 + r * 0.3, r * 1.5) : r; }
-    else if (m.t === "route") this.worker = m.worker as string;
+    else if (m.t === "route") { this.worker = m.worker as string; this.maybeOpen(); }
     else if (m.t === "ready") {
       this.ready = { sr: m.sr as number, algo_ms: m.algo_ms as number }; this.algo = (m.algo_ms as number) / 1000;
       if (this.accent && this.enrolled === null) this.enrolled = false;
       this.parts = (m.parts as [string, number][]) || [];
       this.outSpec = new Spec(this.ready.sr, this.fmax);
+      this.maybeOpen();
     } else if (m.t === "status") this.onPhase("waking", m.msg as string);
     else if (m.t === "error") this.onPhase("error", demoError(m.why as string | undefined, m.code as string | undefined, m.msg as string | undefined));
     else if (m.t === "end") { if (!this.closed) this.onPhase("ended"); }
@@ -363,8 +386,9 @@ export default function LiveStudio() {
   const outPlayer = useRef<HTMLAudioElement>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [msg, setMsg] = useState("");
-  const [read, setRead] = useState<Readout>({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0, parts: [], tm: {}, play: NaN });
+  const [read, setRead] = useState<Readout>({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0, parts: [], tm: {}, play: NaN, src: "none" });
   const [windowS, setWindowS] = useState(6);
+  const [hasRun, setHasRun] = useState(false);
   const sess = useRef<Session | null>(null);
   const inCv = useRef<HTMLCanvasElement>(null), outCv = useRef<HTMLCanvasElement>(null);
   const M = MODELS.find((m) => m.id === model)!;
@@ -391,7 +415,7 @@ export default function LiveStudio() {
       const t = performance.now();
       if (t - lastRead > 250) {
         lastRead = t;
-        setRead({ lag: s.lagS, algo: s.algo, rtt: s.rtt, enrolled: s.enrolled, secs: Math.round((t - s.t0) / 1000), parts: s.parts, tm: s.tm, play: s.playQ });
+        setRead({ lag: s.lagS, algo: s.algo, rtt: s.rtt, enrolled: s.enrolled, secs: Math.round((t - s.t0) / 1000), parts: s.parts, tm: s.tm, play: s.playQ, src: s.srcState });
         if (s.ready && s.worker) setPhase((p) => (p === "waking" || p === "connecting" ? "live" : p));
       }
     };
@@ -410,9 +434,9 @@ export default function LiveStudio() {
   async function start() {
     stop(); setRec(null);
     [inCv, outCv].forEach((r) => { const g = r.current?.getContext("2d"); if (g && r.current) { g.fillStyle = "rgb(8,8,10)"; g.fillRect(0, 0, r.current.width, r.current.height); } });
-    setMsg(""); setRead({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0, parts: [], tm: {}, play: NaN });
+    setMsg(""); setRead({ lag: NaN, algo: 0, rtt: NaN, enrolled: null, secs: 0, parts: [], tm: {}, play: NaN, src: "none" });
     const s = new Session(fmax, (p, m) => { setPhase(p); if (m !== undefined) setMsg(m); });
-    sess.current = s;
+    sess.current = s; setHasRun(true);
     try {
       await s.start(model, source, nfOn ? M.sample.replace(".mp3", "_noisy.mp3") : M.sample, hear, nfOn, upOn);
     } catch (e) {
@@ -434,9 +458,9 @@ export default function LiveStudio() {
     if (r && hear === "after") setTimeout(() => outPlayer.current?.play().catch(() => {}), 50);
   }
 
-  const lagTxt = isFinite(read.lag) ? `${read.lag.toFixed(2)} s` : "—";
   const isAccent = model.startsWith("antflash");
-  const learning = isAccent && phase === "live" && read.enrolled === false;
+  const learning = isAccent && phase === "live" && read.enrolled === false && read.src === "on";
+  const lagTxt = isFinite(read.lag) && !learning ? `${read.lag.toFixed(2)} s` : "—";
   const statusTxt =
     phase === "connecting" ? "Connecting…" :
     phase === "waking" ? (msg === "loading" || read.secs > 4 ? `Starting the model… ${read.secs} s (the first start takes up to 40 s)` : "Starting the model…") :
@@ -516,7 +540,8 @@ export default function LiveStudio() {
           ) : (
             <button type="button" onClick={start} className="btn btn-primary min-w-32">▶ Start</button>
           )}
-          <p className={`text-sm ${phase === "error" ? "text-red-400" : "text-[var(--color-muted)]"}`} aria-live="polite">{statusTxt}</p>
+          <p className="sr-only" aria-live="polite">{statusTxt}</p>
+          {running && <p className="text-sm text-[var(--color-muted)]">The progress shows on the waveform below.</p>}
         </div>
       </div>
 
@@ -542,12 +567,19 @@ export default function LiveStudio() {
             <p className="mono-label">behind the speaker</p>
             <p className="mt-1 text-4xl font-semibold tabular-nums tracking-tight text-[var(--color-fg)] sm:text-5xl">{lagTxt}</p>
           </div>
+          {phase === "live" && !learning && read.src === "on" && !finishing && (
+            <span className="flex items-center gap-2 rounded-full border border-[var(--color-border-bright)] px-3 py-1.5 text-xs text-[var(--color-fg)] sm:text-sm">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+              {hear === "after" ? "Recording · press Stop to hear the result" : "Live"}
+            </span>
+          )}
         </div>
 
-        <div className="mt-6 space-y-3">
+        <div className="relative mt-6 space-y-3">
+          <PhaseOverlay phase={phase} learning={learning} finishing={finishing} hasRun={hasRun} isAccent={isAccent}
+            source={source} secs={read.secs} src={read.src} msg={msg} />
           <LaneView label={model === "upscaler" ? "In: phone quality (8 kHz)" : "In"} cv={inCv} fmax={fmax} lag={phase === "live" ? read.lag : NaN} windowS={windowS} />
-          <LaneView label="Out: as you hear it" cv={outCv} fmax={fmax} lag={NaN} windowS={windowS}
-            note={learning ? (source === "mic" ? "Identifying your voice…" : "Identifying the voice…") : ""} />
+          <LaneView label="Out: as you hear it" cv={outCv} fmax={fmax} lag={NaN} windowS={windowS} />
         </div>
         <div className="mt-2 flex justify-between text-[10px] text-[var(--color-dim)] sm:text-xs">
           <span>{windowS} s ago</span><span>now</span>
@@ -560,6 +592,50 @@ export default function LiveStudio() {
       <p className="text-xs leading-relaxed text-[var(--color-dim)]">
         The models run on ordinary CPUs and start on demand, so the first start can take up to 40 seconds while the model loads. After that it starts in about a second. Audio is processed as it streams and is not stored.
       </p>
+    </div>
+  );
+}
+
+/** What is happening right now, shown over the waveforms until the audio is live. Steps: load the model, (Ant Flash:
+ *  learn the voice), live. The waveforms start only after the last step. */
+function PhaseOverlay({ phase, learning, finishing, hasRun, isAccent, source, secs, src, msg }: {
+  phase: Phase; learning: boolean; finishing: boolean; hasRun: boolean; isAccent: boolean; source: "mic" | "sample"; secs: number; src: "none" | "asking" | "on"; msg: string;
+}) {
+  const loading = phase === "connecting" || phase === "waking" || (phase === "live" && src !== "on");
+  let step = -1, title = "", sub = "", tone: "info" | "error" = "info";
+  if (finishing) { title = "Collecting the last of the output…"; }
+  else if (phase === "error") { tone = "error"; title = "Could not run the demo"; sub = msg; }
+  else if (phase === "connecting") { step = 0; title = "Connecting…"; }
+  else if (phase === "waking") { step = 0; title = "Loading the model"; sub = secs > 4 ? `${secs} s · the first start can take up to 40 s, after that about a second` : "Usually about a second."; }
+  else if (phase === "live" && src === "asking" && source === "mic") { step = 0; title = "Allow the microphone"; sub = "The model is ready. Your browser is asking for permission."; }
+  else if (loading) { step = 0; title = "Starting the audio…"; }
+  else if (learning) {
+    step = 1; title = source === "mic" ? "Learning your voice" : "Learning the speaker's voice";
+    sub = source === "mic" ? "Talk normally for a few seconds. You will hear only the converted speech, from the moment this is done." : "From the first seconds of the sample. It then plays again from the start, converted.";
+  }
+  else if (phase === "ended") { title = "Session ended"; sub = "Press Start to go again."; }
+  else if (phase === "idle" && !hasRun) { title = "Press Start"; sub = "The waveforms appear here once the model is ready."; }
+  if (!title) return null;
+  const steps = isAccent ? ["Load the model", "Learn the voice", "Live"] : ["Load the model", "Live"];
+  return (
+    <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-[rgb(8,8,10)]/85 p-4 backdrop-blur-[2px]" aria-hidden="true">
+      <div className="max-w-md text-center">
+        {step >= 0 && (
+          <ol className="mb-4 flex items-center justify-center gap-2 text-[10px] uppercase tracking-wider sm:text-xs">
+            {steps.map((t, i) => (
+              <li key={t} className="flex items-center gap-2">
+                <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 ${i === step ? "bg-[var(--color-neon)]/15 text-[var(--color-neon)]" : i < step ? "text-[var(--color-muted)]" : "text-[var(--color-dim)]"}`}>
+                  {i < step ? "✓" : i === step ? <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--color-neon)]" /> : <span>{i + 1}</span>}
+                  {t}
+                </span>
+                {i < steps.length - 1 && <span className="text-[var(--color-dim)]">→</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+        <p className={`text-lg font-semibold sm:text-xl ${tone === "error" ? "text-red-400" : "text-white"}`}>{title}</p>
+        {sub && <p className="mt-2 text-sm leading-relaxed text-white/70">{sub}</p>}
+      </div>
     </div>
   );
 }
@@ -621,7 +697,7 @@ function Breakdown({ read, model, nf, up }: { read: Readout; model: ModelId; nf:
     { title: "Look-ahead built into the models", color: "#64748b", rows: fixed },
     { title: "Computing on the server", color: "var(--color-neon)", rows: comp },
     { title: "Getting there and back", color: "#8b7cf6", rows: net },
-    { title: "Other", color: "#3f3f46", rows: [["Hops inside AWS and timing jitter", other]] },
+    { title: "Other", color: "#3f3f46", rows: [["Hops inside our servers and timing jitter", other]] },
   ];
   const f = (v: number) => (isFinite(v) && v > 0 ? `${Math.round(v * 1000)} ms` : "—");
   const barT = Math.max(isFinite(read.lag) ? read.lag : 0, groups.reduce((a, g) => a + sum(g.rows), 0)) || 1;
