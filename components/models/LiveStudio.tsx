@@ -173,7 +173,7 @@ class Session {
   constructor(fmax: number, onPhase: (p: Phase, msg?: string) => void) { this.fmax = fmax; this.inSpec = new Spec(16000, fmax); this.onPhase = onPhase; }
 
   // the microphone or the sample opens only once the model is ready: nothing is captured or drawn while it loads
-  model: ModelId = "nearfield"; sampleUrl = ""; srcState: "none" | "asking" | "on" = "none";
+  model: ModelId = "nearfield"; sampleUrl = ""; replay = false; srcState: "none" | "asking" | "on" = "none";
 
   async start(model: ModelId, source: "mic" | "sample", sampleUrl: string, hear: Hear, nf: boolean, up: boolean) {
     this.ctx = new AudioContext({ latencyHint: "interactive" });
@@ -186,7 +186,9 @@ class Session {
     this.t0 = performance.now();
     this.ws = new WebSocket(LIVE_WS);
     this.ws.onopen = () => {
-      this.ws.send(JSON.stringify({ action: "start", model, nf: nf ? 1 : 0, up: up ? 1 : 0 })); this.onPhase("waking");
+      // replay: the server learns the voice, then converts those first seconds too, so the whole take comes out converted
+      this.replay = this.accent && hear === "after";
+      this.ws.send(JSON.stringify({ action: "start", model, nf: nf ? 1 : 0, up: up ? 1 : 0, replay: this.replay ? 1 : 0 })); this.onPhase("waking");
       const ping = () => { if (this.ws.readyState === 1) this.ws.send(JSON.stringify({ action: "ping", ts: performance.now() })); };
       ping(); this.pinger = window.setInterval(ping, 2000);
     };
@@ -244,6 +246,7 @@ class Session {
    *  whole of it is heard converted; with the microphone, output starts with the speech after the reference. */
   onEnrolled(inN: number) {
     this.enrolled = true;
+    if (this.replay) { this.keepIn = 0; this.keepOut = 0; this.setHear(this.hear); return; }   // all of it comes back converted
     let from = inN;
     if (this.source === "sample" && this.sampleBuf && this.head && !this.closed) {
       try { (this.srcNode as AudioBufferSourceNode).stop(); } catch {}
@@ -334,10 +337,12 @@ class Session {
     this.closed = true;
     this.stream?.getTracks().forEach((t) => t.stop());
     try { (this.srcNode as AudioBufferSourceNode | null)?.stop?.(); } catch {}
-    const z = b64(new Int16Array(1600));
+    const z = b64(new Int16Array(1600)), real = this.n;     // wait for the real audio's output; the silence only flushes it
     for (let i = 0; i < 10; i++) { this.ws.send(JSON.stringify({ action: "audio", to: this.worker, n: this.n, pcm: z })); this.n += 1600; }
-    const want = this.n * (this.ready.sr / 16000), t = performance.now();
-    while (performance.now() - t < 4000 && this.got < want - this.ready.sr * 0.05) await new Promise((r) => setTimeout(r, 100));
+    const want = real * (this.ready.sr / 16000), t = performance.now();
+    // replay: the first seconds were converted after the voice was learned, so the server may still be catching up
+    const maxWait = this.replay ? 25000 : 4000;
+    while (performance.now() - t < maxWait && this.got < want - this.ready.sr * 0.05) await new Promise((r) => setTimeout(r, 100));
     this.stop();
     if (!this.inRec.length || !this.outRec.length) return null;
     // the original, from where the converted speech starts (the reference take is not kept)
@@ -461,7 +466,7 @@ export default function LiveStudio() {
       nearfieldClip(r.inRaw).then((y) => setRec((c) => (c && c.inUrl === r.inUrl ? { ...c, nf: "ready", nfUrl: wavUrl([y], 16000) } : c)))
         .catch(() => setRec((c) => (c && c.inUrl === r.inUrl ? { ...c, nf: "failed" } : c)));
     }
-    if (!r && s.learning) { setPhase("error"); setMsg(source === "mic" ? "Stopped before your voice was identified. Press Start and talk for a few seconds." : "Stopped before the voice was identified. Press Start and let the sample play."); }
+    if (!r && s.learning) { setPhase("error"); setMsg(source === "mic" ? "Stopped before your voice was learned. Press Start and talk for about 10 seconds." : "Stopped before the voice was identified. Press Start and let the sample play."); }
     if (r && hear === "after") setTimeout(() => outPlayer.current?.play().catch(() => {}), 50);
   }
 
@@ -591,7 +596,7 @@ export default function LiveStudio() {
 
         <div className="relative mt-6 space-y-3">
           <PhaseOverlay phase={phase} learning={learning} finishing={finishing} hasRun={hasRun} isAccent={isAccent}
-            source={source} secs={read.secs} src={read.src} msg={msg} />
+            source={source} secs={read.secs} src={read.src} msg={msg} replay={isAccent && hear === "after"} />
           <LaneView label={model === "upscaler" ? "In: phone quality (8 kHz)" : "In"} cv={inCv} fmax={fmax} lag={phase === "live" ? read.lag : NaN} windowS={windowS} />
           <LaneView label="Out: as you hear it" cv={outCv} fmax={fmax} lag={NaN} windowS={windowS} />
         </div>
@@ -612,12 +617,12 @@ export default function LiveStudio() {
 
 /** What is happening right now, shown over the waveforms until the audio is live. Steps: load the model, (Ant Flash:
  *  learn the voice), live. The waveforms start only after the last step. */
-function PhaseOverlay({ phase, learning, finishing, hasRun, isAccent, source, secs, src, msg }: {
-  phase: Phase; learning: boolean; finishing: boolean; hasRun: boolean; isAccent: boolean; source: "mic" | "sample"; secs: number; src: "none" | "asking" | "on"; msg: string;
+function PhaseOverlay({ phase, learning, finishing, hasRun, isAccent, source, secs, src, msg, replay }: {
+  replay: boolean; phase: Phase; learning: boolean; finishing: boolean; hasRun: boolean; isAccent: boolean; source: "mic" | "sample"; secs: number; src: "none" | "asking" | "on"; msg: string;
 }) {
   const loading = phase === "connecting" || phase === "waking" || (phase === "live" && src !== "on");
   let step = -1, title = "", sub = "", tone: "info" | "error" = "info";
-  if (finishing) { title = "Collecting the last of the output…"; }
+  if (finishing) { title = "Finishing the conversion…"; sub = "A few more seconds: the first seconds you spoke are being converted too."; }
   else if (phase === "error") { tone = "error"; title = "Could not run the demo"; sub = msg; }
   else if (phase === "connecting") { step = 0; title = "Connecting…"; }
   else if (phase === "waking") { step = 0; title = "Loading the model"; sub = secs > 4 ? `${secs} s · the first start can take up to 40 s, after that about a second` : "Usually about a second."; }
@@ -625,7 +630,9 @@ function PhaseOverlay({ phase, learning, finishing, hasRun, isAccent, source, se
   else if (loading) { step = 0; title = "Starting the audio…"; }
   else if (learning) {
     step = 1; title = source === "mic" ? "Learning your voice" : "Learning the speaker's voice";
-    sub = source === "mic" ? "Talk normally for a few seconds. You will hear only the converted speech, from the moment this is done." : "From the first seconds of the sample. It then plays again from the start, converted.";
+    sub = replay
+      ? (source === "mic" ? "Keep talking normally for about 8 seconds. Everything you say is converted, these first seconds too: press Stop when you're done." : "From the first seconds of the sample. All of it is converted, these seconds too.")
+      : (source === "mic" ? "Talk normally for a few seconds. You will hear only the converted speech, from the moment this is done." : "From the first seconds of the sample. It then plays again from the start, converted.");
   }
   else if (phase === "ended") { title = "Session ended"; sub = "Press Start to go again."; }
   else if (phase === "idle" && !hasRun) { title = "Press Start"; sub = "The waveforms appear here once the model is ready."; }
