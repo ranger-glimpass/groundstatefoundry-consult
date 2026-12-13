@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { LIVE_WS } from "@/lib/products";
 import { nearfieldClip } from "./nearfieldClip";
 
@@ -558,6 +559,10 @@ export default function LiveStudio() {
           <p className="sr-only" aria-live="polite">{statusTxt}</p>
           {running && <p className="text-sm text-[var(--color-muted)]">The progress shows on the waveform below.</p>}
         </div>
+        <p className="mt-4 text-xs leading-relaxed text-[var(--color-dim)]">
+          Demo sessions are recorded to improve our models and kept up to 12 months. We never sell them.{" "}
+          <Link href="/data-policy" className="underline underline-offset-4 hover:text-[var(--color-fg)]">Data policy</Link>
+        </p>
       </div>
 
       {rec && !running && (
@@ -618,7 +623,7 @@ export default function LiveStudio() {
       )}
 
       <p className="text-xs leading-relaxed text-[var(--color-dim)]">
-        The models run on ordinary CPUs and start on demand, so the first start can take up to 40 seconds while the model loads. After that it starts in about a second. Audio is processed as it streams and is not stored.
+        The models run on ordinary CPUs and start on demand, so the first start can take up to 40 seconds while the model loads. After that it starts in about a second. Sessions are recorded to improve our models (see the data policy).
       </p>
     </div>
   );

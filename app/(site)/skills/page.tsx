@@ -305,6 +305,11 @@ export default function SkillsPage() {
         prototype with the models or Call Translate over v2, or the v1 stream API (sections 3 and 4 of{" "}
         <a className="link-u" href="/skills.md">/skills.md</a>).
       </p>
+      <p className="mt-3 max-w-3xl text-sm leading-relaxed text-[var(--color-muted)]">
+        Every session is recorded, input and output, and belongs to your account: list, download and delete recordings with{" "}
+        <code>/v1/recordings</code>, or keep a session out with <code>&quot;store&quot;: false</code> (section 10 of{" "}
+        <a className="link-u" href="/skills.md">/skills.md</a>, <Link className="link-u" href="/data-policy">data policy</Link>).
+      </p>
 
       {/* ───────────── INSTALL ───────────── */}
       <H2 id="install" label="install">Install the skill</H2>

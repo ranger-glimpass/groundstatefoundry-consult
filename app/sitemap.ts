@@ -22,6 +22,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...SCENARIOS.map((x) => ({ path: `/playground/${x.id}`, priority: 0.7, changeFrequency: "monthly" as const })),
     { path: "/research", priority: 0.9, changeFrequency: "weekly" as const },
     { path: "/about", priority: 0.7, changeFrequency: "monthly" as const },
+    { path: "/data-policy", priority: 0.3, changeFrequency: "yearly" as const },
     { path: "/contact", priority: 0.6, changeFrequency: "yearly" as const },
   ];
 

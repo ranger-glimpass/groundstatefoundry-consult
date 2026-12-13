@@ -64,7 +64,10 @@ export default function SiteFooter() {
           <span>
             © {new Date().getFullYear()} {SITE.legalName} · Licence No. {SITE.licence}
           </span>
-          <span>{SITE.address.zone}, Dubai, United Arab Emirates</span>
+          <span>
+            <Link href="/data-policy" className="mr-4 underline-offset-4 hover:text-[var(--color-fg)] hover:underline">Data policy</Link>
+            {SITE.address.zone}, Dubai, United Arab Emirates
+          </span>
         </div>
       </Container>
     </footer>

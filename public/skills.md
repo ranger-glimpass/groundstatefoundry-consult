@@ -22,6 +22,7 @@ Status of each part:
 | Lisn on the phone (`lisn`) | **EARLY ACCESS** |
 | Asterisk AudioSocket, SIP extension (`/v2/sip/*`, `/v2/calls`), browser extension, one-way Call Translate | **ON REQUEST** (email us) |
 | Lisn on your website (script tag) | early access, available today |
+| Session recordings: list, download, delete (`/v1/recordings`) | **LIVE** |
 
 Live parts work on any production API key, no request needed. The **early access** product (`lisn`) is refused with `early_access_required` until the account is switched on: write to
 hello@groundstatefoundry.com with the account's email and what you want to connect. Meanwhile, or without early
@@ -202,6 +203,7 @@ as it plays. Protocol, to write your own client: WebSocket `wss://stream.grounds
 
 1. send `{"action":"start","model":"antflash-us","nf":0,"up":0}` (`nf`/`up` as in section 0; ignored where they
    don't apply)
+   Add `"store":false` to keep this session out of your recordings (section 10).
 2. receive `{"t":"route","worker":"<id>"}` and `{"t":"ready","sr":<output rate>,"algo_ms":<model look-ahead>}`, in
    either order (a cold start sends `{"t":"status",...}` first and takes a few seconds): wait for both
 3. every ~100 ms, in real time: `{"action":"audio","to":"<worker id>","n":<samples sent before>,"pcm":"<base64 int16 LE, 16 kHz mono>"}`
@@ -696,8 +698,10 @@ from your dialplan or ARI/ESL app. Put a secret of your own in `events_url` (e.g
 - **Billing:** per minute, from the same credit as v1: a model costs the same on v2 as on v1, and `echo` costs
   $0.001 per minute. Call Translate is billed for call time while the session is open, not only speech time (section
   9). At zero credit the session ends with `out_of_credit`.
-- **Privacy:** audio is processed in memory and never stored. We keep the account's email and a usage log (per stream:
-  product, options, seconds, cost; per request: time, endpoint, IP address, client name) for up to 400 days.
+- **Recordings and privacy:** every session is recorded: the audio sent and the audio sent back, per leg, on v1 and v2
+  (section 10). Opt out per session with `"store": false` (v1: in the start message; v2: in `options`, or `&store=false` on
+  an adapter URL). We also keep the account's email and a usage log (per stream: product, options, seconds, cost; per
+  request: time, endpoint, IP address, client name) for up to 400 days. Data policy: https://groundstatefoundry.com/data-policy
 
 ## 9. Prices and more credit
 
@@ -724,3 +728,22 @@ curl -s -X POST https://api.groundstatefoundry.com/v1/credits/request -H "Author
 
 We reply by email with an invoice; the credit is added once it is paid. Early access, more streams at once, a fixed SIP
 address, on-premises deployment: hello@groundstatefoundry.com.
+
+## 10. Recordings: download and delete
+
+Every session is recorded: what was sent and what was sent back, per leg, as 16-bit PCM WAV (v1: `in.input` at 16 kHz,
+`in.output` at the model's output rate; v2: `<leg>.input` and `<leg>.output` at the session's rate). Recordings belong to the
+account and are reachable only with its key. Not wanted for a session: `"store": false` (v1 start message, v2 `options`,
+adapter URL `&store=false`); nothing from that session is kept. A recording is listed a few seconds after its session ends.
+
+```bash
+curl -s https://api.groundstatefoundry.com/v1/recordings -H "Authorization: Bearer $GSF_API_KEY"              # newest first; ?limit=1..200, ?before=<next_before>
+curl -s https://api.groundstatefoundry.com/v1/recordings/rec_... -H "Authorization: Bearer $GSF_API_KEY"      # each file with a download link (valid 1 hour)
+curl -s -X DELETE https://api.groundstatefoundry.com/v1/recordings/rec_... -H "Authorization: Bearer $GSF_API_KEY"
+curl -s -X DELETE https://api.groundstatefoundry.com/v1/recordings -H "Authorization: Bearer $GSF_API_KEY" -H 'content-type: application/json' -d '{"all":true}'
+```
+
+A recording: `{"id","source":"api"|"edge","product","options","started","seconds","ended_why","files":[{"name","rate","seconds","bytes","url"?}]}`.
+A deleted recording is gone from the API at once and erased for good within 30 days; until then it can be restored on
+request. Recordings are kept until deleted or the account is closed. We never sell them; we may use them, anonymised,
+to improve our models. Policy: https://groundstatefoundry.com/data-policy
