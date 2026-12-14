@@ -23,6 +23,7 @@ Status of each part:
 | Asterisk AudioSocket, SIP extension (`/v2/sip/*`, `/v2/calls`), browser extension, one-way Call Translate | **ON REQUEST** (email us) |
 | Lisn on your website (script tag) | early access, available today |
 | Session recordings: list, download, delete (`/v1/recordings`) | **LIVE** |
+| Saved voices for Ant Flash and `accent` (`/v1/voices`, `voice_id`): converted from the first word | **LIVE** |
 
 Live parts work on any production API key, no request needed. The **early access** product (`lisn`) is refused with `early_access_required` until the account is switched on: write to
 hello@groundstatefoundry.com with the account's email and what you want to connect. Meanwhile, or without early
@@ -203,7 +204,8 @@ as it plays. Protocol, to write your own client: WebSocket `wss://stream.grounds
 
 1. send `{"action":"start","model":"antflash-us","nf":0,"up":0}` (`nf`/`up` as in section 0; ignored where they
    don't apply)
-   Add `"store":false` to keep this session out of your recordings (section 10).
+   Add `"store":false` to keep this session out of your recordings (section 10). Ant Flash: add `"voice_id":"v_..."`
+   (a saved voice, section 11) and the speech is converted from the first word, with no learning phase.
 2. receive `{"t":"route","worker":"<id>"}` and `{"t":"ready","sr":<output rate>,"algo_ms":<model look-ahead>}`, in
    either order (a cold start sends `{"t":"status",...}` first and takes a few seconds): wait for both
 3. every ~100 ms, in real time: `{"action":"audio","to":"<worker id>","n":<samples sent before>,"pcm":"<base64 int16 LE, 16 kHz mono>"}`
@@ -747,3 +749,30 @@ A recording: `{"id","source":"api"|"edge","product","options","started","seconds
 A deleted recording is gone from the API at once and erased for good within 30 days; until then it can be restored on
 request. Recordings are kept until deleted or the account is closed. We never sell them; we may use them, anonymised,
 to improve our models. Policy: https://groundstatefoundry.com/data-policy
+
+## 11. Saved voices: converted from the first word
+
+Without a saved voice, Ant Flash first learns the talker's voice from about 3 s of their speech, and passes their own
+voice through until then (`"ref":1` pieces on v1). Save the voice once and every later session converts from the first
+word: make it from a clean 5 to 30 s sample of the talker alone (16-bit PCM WAV, 8 to 48 kHz), or from one of your
+recordings (section 10).
+
+```bash
+# from a WAV file
+curl -s -X POST https://api.groundstatefoundry.com/v1/voices -H "Authorization: Bearer $GSF_API_KEY" -H 'content-type: application/json' \
+  -d "{\"name\":\"Agent 12\",\"audio\":\"$(base64 -w0 agent12.wav)\"}"
+# from a recording: its input file by default ("file":"agent.input" to pick a leg)
+curl -s -X POST https://api.groundstatefoundry.com/v1/voices -H "Authorization: Bearer $GSF_API_KEY" -H 'content-type: application/json' \
+  -d '{"name":"Agent 12","from_recording":"rec_..."}'
+curl -s https://api.groundstatefoundry.com/v1/voices -H "Authorization: Bearer $GSF_API_KEY"                      # list
+curl -s -X DELETE https://api.groundstatefoundry.com/v1/voices/v_... -H "Authorization: Bearer $GSF_API_KEY"
+```
+
+The answer: `{"voice_id":"v_...","name","speech_seconds","snr_db",...}`. Use it:
+- v1: `{"action":"start","model":"antflash-us","voice_id":"v_..."}` (or `antflash-ar`; one voice works with both)
+- v2: `"options":{"voice_id":"v_..."}` with `antflash-us`, `antflash-ar` or `accent` (the agent's voice); adapters:
+  `&voice_id=v_...`
+
+Making a voice takes a few seconds (up to ~15 s if the model has to start). It needs at least 3 s of speech; 5 to 10 s of
+the talker alone, without background voices, works best. A voice made from someone else's audio, or a wrong
+`voice_id`, sounds like that other voice: keep one per talker (up to 200 per account). No extra charge.
