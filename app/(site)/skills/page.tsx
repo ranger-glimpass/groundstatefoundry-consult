@@ -300,7 +300,7 @@ export default function SkillsPage() {
       <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[var(--color-muted)]">
         Any production API key works on the v2 host: the models, Call Translate (<code>translate</code>), live accent
         conversion (<code>accent</code>) and <code>echo</code> over <code>/v2/stream</code> and every WebSocket platform adapter are live for every account.{" "}
-        <code>lisn</code> is refused with <code>early_access_required</code> until we switch your account on (write to{" "}
+        <code>lisn</code> (a Lisn agent through this API) is refused with <code>early_access_required</code> until we switch your account on (write to{" "}
         <a href={`mailto:${SITE.email}`} className="link-u">{SITE.email}</a>). Meanwhile, or without early access:
         prototype with the models or Call Translate over v2, or the v1 stream API (sections 3 and 4 of{" "}
         <a className="link-u" href="/skills.md">/skills.md</a>).
@@ -403,30 +403,38 @@ export default function SkillsPage() {
           Talks with your customers, answers from your own business knowledge, books appointments and hands over to a
           person.
         </p>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--color-muted)]">
+          Lisn has its own skills and its own sign-up. Start at <Link className="link-u" href="/skill">/skill</Link>, or
+          go straight to the one you need.
+        </p>
         <div className="mt-5 grid gap-5 md:grid-cols-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <p className="text-sm font-semibold text-[var(--color-fg)]">On your website</p>
-              <Badge s="early" label="Early access · available now" />
+              <p className="text-sm font-semibold text-[var(--color-fg)]">AI agents: phone, website chat, web voice</p>
+              <Badge s="live" />
             </div>
             <p className="mt-2 text-sm text-[var(--color-muted)]">
-              One script tag. Paste <code className="break-all">https://my.groundstatefoundry.com/skill</code> (the
-              Lisn install guide) into your coding agent to set it up.
+              One agent, built from one JSON flow, serves all three channels. Paste{" "}
+              <code className="break-all">https://my.groundstatefoundry.com/skill/flows</code> into your coding agent.
             </p>
-            <Code>{`<script src="${LISN_WIDGET_SRC}" data-agent="AGENT_ID" async></script>`}</Code>
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <p className="text-sm font-semibold text-[var(--color-fg)]">On the phone</p>
-              <Badge s="early" />
+              <p className="text-sm font-semibold text-[var(--color-fg)]">Quick website chat install</p>
+              <Badge s="live" />
             </div>
             <p className="mt-2 text-sm text-[var(--color-muted)]">
-              Product <code>lisn</code> on any platform adapter. A SIP extension in answer mode and outbound calls
-              (<code>POST /v2/calls</code>) are on request. Not yet run with a live agent, and it can&apos;t transfer a call
-              yet.
+              No flow to design. Paste <code className="break-all">https://my.groundstatefoundry.com/skill</code> into your
+              coding agent; it adds one script tag.
             </p>
+            <Code>{`<script src="${LISN_WIDGET_SRC}" data-agent="AGENT_ID" async></script>`}</Code>
           </div>
         </div>
+        <p className="mt-5 max-w-3xl text-sm leading-relaxed text-[var(--color-muted)]">
+          A Lisn agent on your own phone system through this API (product <code>lisn</code> on a platform adapter) is
+          switched on per account: write to us. A SIP extension in answer mode and outbound calls
+          (<code>POST /v2/calls</code>) are on request.
+        </p>
       </div>
 
       {/* ───────────── ROUTES ───────────── */}

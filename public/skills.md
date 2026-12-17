@@ -1,10 +1,14 @@
 ---
 name: ground-state-foundry-voice
 description: Connect Ground State Foundry's real-time voice products to any phone system or app. Nearfield (keep only the caller's voice), Audio Upscaler (phone audio to 48 kHz), Ant Flash (Indian English accent to American or Arabic-accented English, same voice), live accent conversion on calls, Call Translate (speech-to-speech translation between agent and customer, 70+ languages) and the Lisn AI voice agent. Covers sign-up and API keys, picking a connection method (WebSocket, platform adapters for Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk, FreeSWITCH and Pipecat, a SIP extension on your PBX, or a browser extension for web-based contact centres), copy-paste configuration, a test call and checking audio both ways.
+metadata:
+  version: "2.9.0"
 ---
 
 
 # Ground State Foundry voice products
+
+Start here: https://groundstatefoundry.com/skill.md (every Ground State Foundry product and which skill to use; Lisn AI agents have their own skills).
 
 Real-time voice products for live calls. Audio goes in as it is spoken, and what each person should hear comes back
 as it is made. This file tells an AI coding agent (or the engineer working with it) how to connect any of them to
@@ -19,13 +23,15 @@ Status of each part:
 | Call Translate (`translate`), two-way, on v2 and the WebSocket adapters | **LIVE** ($0.04 per minute per direction) |
 | WebSocket platform adapters: Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk WebSocket channel, FreeSWITCH mod_audio_fork; Pipecat over v2 | **LIVE** |
 | Live accent conversion on calls (`accent`), on v2 and the WebSocket adapters | **LIVE** ($0.009 per minute) |
-| Lisn on the phone (`lisn`) | **EARLY ACCESS** |
+| Lisn AI agents: phone calls, website chat and web voice, one agent from a JSON flow (section 7) | **LIVE** (own skill and sign-up) |
+| A Lisn agent on your own phone system through this API's adapters (`product=lisn`, section 7.1) | **SWITCHED ON PER ACCOUNT** (email us) |
 | Asterisk AudioSocket, SIP extension (`/v2/sip/*`, `/v2/calls`), browser extension, one-way Call Translate | **ON REQUEST** (email us) |
-| Lisn on your website (script tag) | early access, available today |
+| Quick website chat assistant install (script tag, no flow) | **LIVE** (section 7) |
 | Session recordings: list, download, delete (`/v1/recordings`) | **LIVE** |
 | Saved voices for Ant Flash and `accent` (`/v1/voices`, `voice_id`): converted from the first word | **LIVE** |
 
-Live parts work on any production API key, no request needed. The **early access** product (`lisn`) is refused with `early_access_required` until the account is switched on: write to
+Live parts work on any production API key, no request needed. Lisn agents are live and need no request (section 7);
+only connecting one through this API's adapters (`lisn`) is refused with `early_access_required` until the account is switched on: write to
 hello@groundstatefoundry.com with the account's email and what you want to connect. Meanwhile, or without early
 access: prototype with the models or Call Translate over v2 (section 4), or the v1 stream API (section 3). **On request** routes are not
 self-serve: they are set up with us, so write to hello@groundstatefoundry.com before building against them. Tell the
@@ -152,7 +158,7 @@ token is valid anyway. What a client should do:
 
 Ask the user these questions in order and stop at the first match.
 
-1. **Is it a voice agent on a website (not a phone call)?** → Lisn script tag, section 7.
+1. **Is it an AI agent that talks to customers (phone, website chat or web voice)?** → Lisn, section 7 (its own skills).
 2. **Is it audio in your own code (files, a server, an app), with one of the four models?** → v1 stream API (live),
    section 3. For two-leg products (`accent`, `translate`) or phone formats (u-law/A-law 8 kHz) → v2 session
    protocol, section 4.
@@ -219,7 +225,7 @@ from the last audio received, so send silence to hold a stream open); billing pe
 more. Errors: 401 bad key, 402 no credit, 403 disabled, 429 too many requests; `stream_limit`, `out_of_credit`,
 `bad_model`, `busy`, `could_not_start`.
 
-## 4. v2 session protocol (LIVE for the models, `translate`, `accent` and `echo`; `lisn`: EARLY ACCESS)
+## 4. v2 session protocol (LIVE for the models, `translate`, `accent` and `echo`; `lisn`: switched on per account)
 
 Every adapter and route runs on this. Use it directly from your own code, a voice-AI pipeline or a mobile backend.
 Any production key works. Products open to every account: `nearfield`, `upscaler`, `antflash-us`, `antflash-ar`,
@@ -284,7 +290,7 @@ Spanish translation over the English, turned down. Check both directions of a tw
 ## 5. Platform adapters (LIVE; AudioSocket on request)
 
 Each adapter speaks the platform's own media-stream protocol. One platform stream = one leg. Live for any production
-key with the models, `translate`, `accent` and `echo`; `lisn` needs early access. Asterisk AudioSocket (5.7) is on
+key with the models, `translate`, `accent` and `echo`; `lisn` needs your account switched on. Asterisk AudioSocket (5.7) is on
 request. The host scales to zero: wake it before the first call (section 1).
 
 Parameters (every platform):
@@ -599,17 +605,24 @@ Notes: one session per agent tab on a call (counts against the stream cap). Use 
 translation can leak back to the customer. Switching to `translate` mid-call starts tapping the customer's audio from
 the next call.
 
-## 7. Lisn, the AI voice agent
+## 7. Lisn, AI agents (LIVE)
 
-- **Website (available today):** one script tag. Lisn talks and chats with visitors, answers from your own business
-  knowledge, and books appointments. Paste `https://my.groundstatefoundry.com/skill` (the Lisn install guide) into
-  your coding agent to install it, or we set it up with you (hello@groundstatefoundry.com). The tag carries the agent's id:
+Lisn is live and has its own skills and its own sign-up (an email sign-in at `https://core.groundstatefoundry.com`,
+not the `gsf_` key from this skill). Fetch the one that fits and follow it:
+
+- **AI agents built from a flow: https://my.groundstatefoundry.com/skill/flows.** One agent, one JSON flow, serves
+  phone calls, website chat and web voice: greetings said word for word, questions in order, read-backs, your own
+  APIs as HTTP tools, transfer to a person, a report to your server when the conversation ends, simulated test calls.
+  Use this for any Lisn agent on the phone.
+- **Quick website chat assistant install: https://my.groundstatefoundry.com/skill.** One installer command, no flow to
+  design: it reads the site, creates the assistant and adds the script tag. The tag carries the agent's id:
   ```html
   <script src="https://my.groundstatefoundry.com/widget-v2.js" data-agent="AGENT_ID" async></script>
   ```
-- **Phone (EARLY ACCESS):** your Lisn agent answers a call on your own phone system. Sessions with `product=lisn` are
-  refused (`early_access_required`, WebSocket close 4403) until we turn it on for your account: write to
-  hello@groundstatefoundry.com. It is billed per minute of call while the session is open.
+- **A Lisn agent on your own phone system through this API** (platform adapters, v2 protocol or the SIP extension,
+  section 7.1): sessions with `product=lisn` are refused (`early_access_required`, WebSocket close 4403) until we
+  switch it on for your account: write to hello@groundstatefoundry.com. It is billed per minute of call while the
+  session is open.
 
 ### 7.1 Connect a call to your Lisn agent
 
