@@ -6,6 +6,7 @@
   python gsf_stream.py --model antflash-us input.wav output.wav        # a file, sent at real-time pace
   python gsf_stream.py --model nearfield --mic output.wav              # the microphone (pip install sounddevice); Ctrl-C to stop
   options: --nf (Upscaler, Ant Flash: Nearfield voice isolation first)  --up (Ant Flash only: upscale output to 48 kHz)
+           --speed fast (antflash-us: about 0.2 s less delay, slightly less accurate accent; default standard)
 
 Input can be any PCM WAV (mono or stereo, any rate); it is sent as 16 kHz mono. Output is a WAV at the model's
 rate. Streams are billed per minute open (or of audio sent, if more). One stream lasts at most 14 minutes; for longer audio this
@@ -40,7 +41,7 @@ def read_wav(path):
 def b64(x): return base64.b64encode((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes()).decode()
 
 
-async def one_stream(key, model, nf, up, source, sink, budget_s):
+async def one_stream(key, model, nf, up, source, sink, budget_s, speed=None):
     """Run one stream: send pieces from `source` (an async iterator of float32 16 kHz arrays) until it ends or
     budget_s of audio has gone, collect output into sink(list). Returns ("done"|"more", stats)."""
     try:
@@ -60,7 +61,7 @@ async def one_stream(key, model, nf, up, source, sink, budget_s):
                 sr = m["sr"]; algo = m.get("algo_ms", 0) / 1000
                 if worker: ready.set()
                 print(f"ready: {model} -> {sr} Hz, model look-ahead {m['algo_ms']} ms" + (" (cold start)" if m.get("cold") else ""), file=sys.stderr)
-            elif t == "status": print("server:", m.get("msg"), file=sys.stderr)
+            elif t == "status": print("server:", m.get("msg") + (f" (about {m['eta_s']} s)" if m.get("eta_s") else ""), file=sys.stderr)
             elif t == "out":
                 y = np.frombuffer(base64.b64decode(m["pcm"]), "<i2").astype(np.float32) / 32768; sink.append(y)
                 if t0: lag.append(time.time() - t0 - m["end"] / sr + algo)   # output sample k is input time k/sr - look-ahead
@@ -69,8 +70,8 @@ async def one_stream(key, model, nf, up, source, sink, budget_s):
             elif t == "end": why = why or m.get("reason", ""); ended.set(); return
 
     rt = asyncio.create_task(recv())
-    await ws.send(json.dumps({"action": "start", "model": model, "nf": int(nf), "up": int(up)}))
-    await asyncio.wait_for(ready.wait(), 120)
+    await ws.send(json.dumps({"action": "start", "model": model, "nf": int(nf), "up": int(up), **({"speed": speed} if speed else {})}))
+    await asyncio.wait_for(ready.wait(), 300)          # after a quiet spell a model server takes about a minute to wake
     if not sr: rt.cancel(); await ws.close(); sys.exit(f"stream did not start: {why}")
     t0 = time.time(); more = False
     async for x in source:
@@ -111,17 +112,18 @@ async def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--model", required=True, choices=["antflash-us", "antflash-ar", "upscaler", "nearfield"])
     a.add_argument("--nf", action="store_true"); a.add_argument("--up", action="store_true"); a.add_argument("--mic", action="store_true")
+    a.add_argument("--speed", choices=["standard", "fast"], help="antflash-us: fast = less delay, slightly less accurate")
     a.add_argument("paths", nargs="+", help="input.wav output.wav, or with --mic just output.wav")
     o = a.parse_args(); key = os.environ.get("GSF_API_KEY") or sys.exit("set GSF_API_KEY")
     out_path = o.paths[-1]; chunks = []; sr = None
     if o.mic:
         import signal
         stop = asyncio.Event(); asyncio.get_running_loop().add_signal_handler(signal.SIGINT, stop.set)
-        _, sr = await one_stream(key, o.model, o.nf, o.up, mic_source(stop), chunks, 14 * 60)
+        _, sr = await one_stream(key, o.model, o.nf, o.up, mic_source(stop), chunks, 14 * 60, o.speed)
     else:
         x = read_wav(o.paths[0]); pos = [0, 0]
         while pos[0] < len(x):
-            state, sr = await one_stream(key, o.model, o.nf, o.up, file_source(x, pos), chunks, 14 * 60)
+            state, sr = await one_stream(key, o.model, o.nf, o.up, file_source(x, pos), chunks, 14 * 60, o.speed)
             if state == "done": break
             pos[0] = pos[1]; print(f"continuing at {pos[0] / 16000:.0f} s in a new stream", file=sys.stderr)
     y = np.concatenate(chunks) if chunks else np.zeros(0, np.float32)

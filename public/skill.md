@@ -48,7 +48,7 @@ with both keys (voice skill, section 7). Keep every key out of code, committed c
   something or reports a finished call, it calls the person's own HTTPS endpoints and their code does the work. Ask
   which endpoints exist; never invent URLs.
 - **Conversations are recorded.** Voice sessions keep their audio in and out, per leg, in the person's account (list,
-  download and delete with `/v1/recordings`, or opt out per session with `"store": false`). Lisn keeps a call's
+  download and delete with `/v1/recordings`, and paid accounts can opt out per session with `"store": false`). Lisn keeps a call's
   recording, transcript and captured values, and a flow can forget a call on request. We never sell recordings.
   Data policy: https://groundstatefoundry.com/data-policy
 - **Test before going live.** Voice: run the `echo` product first (you hear yourself back), then switch to the real
