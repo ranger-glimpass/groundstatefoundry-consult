@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     "What Ground State Foundry stores when you use our models and products, how long we keep it, how to download or delete it, and what we never do with it.",
 };
 
-const UPDATED = "13 December 2026";
+const UPDATED = "28 December 2026";
 
 const SECTIONS: { h: string; p: React.ReactNode[] }[] = [
   {
@@ -42,7 +42,7 @@ GET    https://api.groundstatefoundry.com/v1/recordings/{id}     download links,
 DELETE https://api.groundstatefoundry.com/v1/recordings/{id}
 DELETE https://api.groundstatefoundry.com/v1/recordings          body {"all": true}`}</pre>,
       <>A deleted recording disappears from the API at once and is erased for good within 30 days. During those 30 days it is kept only so a mistaken deletion can be undone on request; it is not used for anything else. Anonymised data taken for training before the deletion is not affected, because it no longer belongs to any account. The full reference is in our <Link href="/skills" className="text-[var(--color-fg)] underline underline-offset-4">developer docs</Link>.</>,
-      <>Don&apos;t want a session recorded at all? Start it with the option <code className="text-[var(--color-fg)]">&quot;store&quot;: false</code> and nothing from it is stored.</>,
+      <>Sessions on free credit are always recorded, and the option <code className="text-[var(--color-fg)]">&quot;store&quot;: false</code> has no effect on them. Turning recording off is a paid feature: once you have bought credit, start a session with <code className="text-[var(--color-fg)]">&quot;store&quot;: false</code> and nothing from it is stored.</>,
     ],
   },
   {
@@ -62,7 +62,7 @@ DELETE https://api.groundstatefoundry.com/v1/recordings          body {"all": tr
   {
     h: "Calls with other people",
     p: [
-      <>If you use our products on calls with your customers, you are responsible for telling them the call is processed and recorded, and for getting any consent the law where you operate requires. Use <code className="text-[var(--color-fg)]">&quot;store&quot;: false</code> for any call you must not record.</>,
+      <>If you use our products on calls with your customers, you are responsible for telling them the call is processed and recorded, and for getting any consent the law where you operate requires. For any call you must not record, use a paid account with <code className="text-[var(--color-fg)]">&quot;store&quot;: false</code>; do not use free credit.</>,
     ],
   },
   {

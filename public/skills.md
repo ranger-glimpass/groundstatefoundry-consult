@@ -2,7 +2,7 @@
 name: ground-state-foundry-voice
 description: Connect Ground State Foundry's real-time voice products to any phone system or app. Nearfield (keep only the caller's voice), Audio Upscaler (phone audio to 48 kHz), Ant Flash (Indian English accent to American or Arabic-accented English, same voice), live accent conversion on calls, Call Translate (speech-to-speech translation between agent and customer, 70+ languages) and the Lisn AI voice agent. Covers sign-up and API keys, picking a connection method (WebSocket, platform adapters for Twilio, Telnyx, Plivo, Vonage, Exotel, Asterisk, FreeSWITCH and Pipecat, a SIP extension on your PBX, or a browser extension for web-based contact centres), copy-paste configuration, a test call and checking audio both ways.
 metadata:
-  version: "2.9.0"
+  version: "2.10.0"
 ---
 
 
@@ -210,7 +210,7 @@ as it plays. Protocol, to write your own client: WebSocket `wss://stream.grounds
 
 1. send `{"action":"start","model":"antflash-us","nf":0,"up":0}` (`nf`/`up` as in section 0; ignored where they
    don't apply)
-   Add `"store":false` to keep this session out of your recordings (section 10). Ant Flash: add `"voice_id":"v_..."`
+   Add `"store":false` to keep this session out of your recordings (paid accounts only, section 10). Ant Flash: add `"voice_id":"v_..."`
    (a saved voice, section 11) and the speech is converted from the first word, with no learning phase.
 2. receive `{"t":"route","worker":"<id>"}` and `{"t":"ready","sr":<output rate>,"algo_ms":<model look-ahead>}`, in
    either order (a cold start sends `{"t":"status",...}` first and takes a few seconds): wait for both
@@ -714,7 +714,8 @@ from your dialplan or ARI/ESL app. Put a secret of your own in `events_url` (e.g
   $0.001 per minute. Call Translate is billed for call time while the session is open, not only speech time (section
   9). At zero credit the session ends with `out_of_credit`.
 - **Recordings and privacy:** every session is recorded: the audio sent and the audio sent back, per leg, on v1 and v2
-  (section 10). Opt out per session with `"store": false` (v1: in the start message; v2: in `options`, or `&store=false` on
+  (section 10). Accounts on free credit are always recorded, even with `"store": false`. Once you have bought credit, you can turn
+  recording off per session with `"store": false` (v1: in the start message; v2: in `options`, or `&store=false` on
   an adapter URL). We also keep the account's email and a usage log (per stream: product, options, seconds, cost; per
   request: time, endpoint, IP address, client name) for up to 400 days. Data policy: https://groundstatefoundry.com/data-policy
 
@@ -748,8 +749,10 @@ address, on-premises deployment: hello@groundstatefoundry.com.
 
 Every session is recorded: what was sent and what was sent back, per leg, as 16-bit PCM WAV (v1: `in.input` at 16 kHz,
 `in.output` at the model's output rate; v2: `<leg>.input` and `<leg>.output` at the session's rate). Recordings belong to the
-account and are reachable only with its key. Not wanted for a session: `"store": false` (v1 start message, v2 `options`,
-adapter URL `&store=false`); nothing from that session is kept. A recording is listed a few seconds after its session ends.
+account and are reachable only with its key. **On free credit every session is recorded: `"store": false` has no effect.**
+Turning recording off is a paid feature: once you have bought credit, `"store": false` (v1 start message, v2 `options`,
+adapter URL `&store=false`) means nothing from that session is kept. Don't send audio you may not have recorded on free
+credit. A recording is listed a few seconds after its session ends.
 
 ```bash
 curl -s https://api.groundstatefoundry.com/v1/recordings -H "Authorization: Bearer $GSF_API_KEY"              # newest first; ?limit=1..200, ?before=<next_before>

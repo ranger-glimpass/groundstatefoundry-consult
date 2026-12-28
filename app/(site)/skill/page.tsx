@@ -44,7 +44,7 @@ const ACCOUNTS = [
 
 const RULES = [
   { t: "Your endpoints do the sending", d: "We never send email, SMS or WhatsApp for you and never write to your CRM. Agents call your own HTTPS endpoints, and your code does the work." },
-  { t: "Conversations are recorded", d: "Voice sessions keep their audio in your account (list, download, delete, or opt out per session). Lisn keeps a call's recording and transcript, and a flow can forget a call. We never sell recordings." },
+  { t: "Conversations are recorded", d: "Voice sessions keep their audio in your account (list, download, delete; paid accounts can opt out per session). Lisn keeps a call's recording and transcript, and a flow can forget a call. We never sell recordings." },
   { t: "Test first", d: "Voice: run the echo product before the real one. Lisn: simulations, test calls and your test numbers are marked as tests, so your endpoints can skip real messages and billing." },
 ];
 
