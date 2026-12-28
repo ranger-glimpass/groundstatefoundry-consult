@@ -23,7 +23,7 @@ const SECTIONS: { h: string; p: React.ReactNode[] }[] = [
   {
     h: "Why",
     p: [
-      <>To run and bill the service, to look into problems you report, to measure quality, and to make our models and products better.</>,
+      <>To run and bill the service, to look into problems you report, to measure quality, and to improve our models, our products and the experience of using them.</>,
     ],
   },
   {
@@ -41,7 +41,7 @@ const SECTIONS: { h: string; p: React.ReactNode[] }[] = [
 GET    https://api.groundstatefoundry.com/v1/recordings/{id}     download links, valid 1 hour
 DELETE https://api.groundstatefoundry.com/v1/recordings/{id}
 DELETE https://api.groundstatefoundry.com/v1/recordings          body {"all": true}`}</pre>,
-      <>A deleted recording disappears from the API at once and is erased for good within 30 days. During those 30 days it is kept only so a mistaken deletion can be undone on request; it is not used for anything else. Anonymised data taken for training before the deletion is not affected, because it no longer belongs to any account. The full reference is in our <Link href="/skills" className="text-[var(--color-fg)] underline underline-offset-4">developer docs</Link>.</>,
+      <>A deleted recording disappears from the API at once and we permanently delete it within 30 days. If you want it back before then, email us. Anonymised data taken for training before the deletion is not affected, because it no longer belongs to any account. The full reference is in our <Link href="/skills" className="text-[var(--color-fg)] underline underline-offset-4">developer docs</Link>.</>,
       <>Sessions on free credit are always recorded, and the option <code className="text-[var(--color-fg)]">&quot;store&quot;: false</code> has no effect on them. Turning recording off is a paid feature: once you have bought credit, start a session with <code className="text-[var(--color-fg)]">&quot;store&quot;: false</code> and nothing from it is stored.</>,
     ],
   },
